@@ -64,3 +64,12 @@ def plan_guess(result, books, rule_id, library):
                                           "old_index": old_index, "new_index": new_index}
     return {"field": "series_index", "rule": rule_id, "library": library,
             "books": changes}
+
+
+def format_index(value):
+    """Render whole series numbers without a trailing .0."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return value
+    return int(number) if number.is_integer() else number

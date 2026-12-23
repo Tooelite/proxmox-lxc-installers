@@ -82,8 +82,8 @@
               <tr>
                 <td><a href="{{ url_for('web.show_book', book_id=id|int) }}">{{ titles[id|int] }}</a></td>
                 <td>{{ change.series }}</td>
-                <td>{{ change.old_index }}</td>
-                <td>{{ change.new_index }}</td>
+                <td>{{ change.old_index|series_index }}</td>
+                <td>{{ change.new_index|series_index }}</td>
                 <td><input type="checkbox" name="exclude" value="{{ id }}" aria-label="{{ _('Exclude') }}: {{ titles[id|int] }}"></td>
               </tr>
               {% endfor %}
@@ -143,8 +143,8 @@
                     <td><a href="{{ url_for('web.show_book', book_id=row.id) }}">{{ row.title }}</a></td>
                     <td>{{ row.authors|join(' & ') }}</td>
                     <td>{{ row.series|join(', ') }}</td>
-                    <td>{{ row.old_index }}</td>
-                    <td>{% if row.new_index is not none %}{{ row.old_index }} &rarr; {{ row.new_index }}{% else %}&mdash;{% endif %}</td>
+                    <td>{{ row.old_index|series_index }}</td>
+                    <td>{% if row.new_index is not none %}{{ row.old_index|series_index }} &rarr; {{ row.new_index|series_index }}{% else %}&mdash;{% endif %}</td>
                     <td>{{ row.confidence }}</td>
                     <td>{% for note in row.notes %}{{ _(note) }}{% if not loop.last %}; {% endif %}{% endfor %}</td>
                     <td><input type="checkbox" name="books" value="{{ row.id }}"{% if row.id|string in selected %} checked{% endif %} aria-label="{{ _('Select') }}: {{ row.title }}"></td>
@@ -180,7 +180,7 @@
                 <summary>{{ _('Book results') }}</summary>
                 <ul>
                   {% for id, change in record.plan.books.items() %}
-                  <li>{{ titles.get(id|int, _('Book') ~ ' ' ~ id) }}: {{ change.series }} {{ change.old_index }} &rarr; {{ change.new_index }}{% if record.applied_books is defined and id not in record.applied_books %} ({{ _('Excluded') }}){% endif %}
+                  <li>{{ titles.get(id|int, _('Book') ~ ' ' ~ id) }}: {{ change.series }} {{ change.old_index|series_index }} &rarr; {{ change.new_index|series_index }}{% if record.applied_books is defined and id not in record.applied_books %} ({{ _('Excluded') }}){% endif %}
                     {% if record.results is defined and id in record.results %}
                     {% if record.results[id].actual_index is defined %}<div>{{ _('Actual') }}: {{ record.results[id].actual_index }}</div>
                     {% else %}<div>{{ _(record.results[id].reason) }}</div>{% endif %}

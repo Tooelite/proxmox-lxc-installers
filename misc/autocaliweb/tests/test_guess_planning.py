@@ -113,3 +113,21 @@ class PlanGuessTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FormatIndexTest(unittest.TestCase):
+    def test_whole_numbers_lose_the_trailing_zero(self):
+        from metadata_tools.guess_series_numbers.planning import format_index
+        self.assertEqual(format_index(1.0), 1)
+        self.assertEqual(format_index(9.0), 9)
+        self.assertEqual(format_index("2.0"), 2)
+
+    def test_fractional_numbers_stay_floats(self):
+        from metadata_tools.guess_series_numbers.planning import format_index
+        self.assertEqual(format_index(1.5), 1.5)
+        self.assertEqual(format_index("2.25"), 2.25)
+
+    def test_unusable_values_pass_through(self):
+        from metadata_tools.guess_series_numbers.planning import format_index
+        self.assertIsNone(format_index(None))
+        self.assertEqual(format_index(""), "")

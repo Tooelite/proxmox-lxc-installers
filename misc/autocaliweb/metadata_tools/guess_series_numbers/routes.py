@@ -24,10 +24,11 @@ from ..shared.journal import DELETABLE_STATES
 from ..shared.values import FIELDS, field_name, positive_id
 from .extraction import GuessResult, get_rule, guess, rule_ids
 from .journal import GuessJournal
-from .planning import plan_guess, rule_choice, visible_books
+from .planning import format_index, plan_guess, rule_choice, visible_books
 from .search import MODES, METADATA_MODES, selection, search, validate_search
 
 guess_series_numbers = Blueprint("guess_series_numbers", __name__, template_folder="templates")
+guess_series_numbers.add_app_template_filter(format_index, "series_index")
 
 
 def _actor():
@@ -64,19 +65,30 @@ def _rows(books, authors, result):
     proposal_by = {proposal.book_id: proposal for proposal in result.proposals}
     review_by = {item.book_id: item for item in result.review}
     correct_by = {item.book_id: item for item in result.correct}
+    without_series = set(result.without_series)
     rows = []
     for book in sorted(books, key=lambda b: (b.title.casefold(), b.id)):
         proposal = proposal_by.get(book.id)
         review = review_by.get(book.id)
         correct = correct_by.get(book.id)
+        if proposal:
+            new_index, confidence, notes = proposal.new_index, proposal.confidence, proposal.notes
+        elif correct:
+            new_index, confidence, notes = correct.index, "", ("Guessed series number is already stored",)
+        elif review:
+            new_index, confidence, notes = None, "", (review.reason,)
+        elif book.id in without_series:
+            new_index, confidence, notes = None, "", ("Book has no series",)
+        else:
+            new_index, confidence, notes = None, "", ()
         rows.append({
             "id": book.id, "title": book.title,
             "authors": tuple(sorted(names[book.id], key=str.casefold)),
             "series": book.series,
             "old_index": correct.index if correct else book.series_index,
-            "new_index": proposal.new_index if proposal else None,
-            "confidence": proposal.confidence if proposal else "",
-            "notes": proposal.notes if proposal else ((review.reason,) if review else ()),
+            "new_index": new_index,
+            "confidence": confidence,
+            "notes": notes,
         })
     return tuple(rows)
 

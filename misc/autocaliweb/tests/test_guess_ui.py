@@ -58,8 +58,8 @@ class GuessPreviewTest(unittest.TestCase):
         self.assertIn('name="exclude" value="{{ id }}"', preview)
         self.assertEqual(preview.count("{{ _('Confirm Series Numbers') }}"), 1)
         self.assertIn("formaction=\"{{ url_for('guess_series_numbers.index') }}\"", preview)
-        self.assertIn('{{ change.old_index }}', preview)
-        self.assertIn('{{ change.new_index }}', preview)
+        self.assertIn('{{ change.old_index|series_index }}', preview)
+        self.assertIn('{{ change.new_index|series_index }}', preview)
 
     def test_selection_posts_to_preview_with_filters(self):
         text = template()
@@ -72,7 +72,7 @@ class GuessPreviewTest(unittest.TestCase):
     def test_guess_columns_in_matching_books(self):
         text = template()
         results = text.split('id="guess-results">', 1)[1].split("</form>", 1)[0]
-        self.assertIn("{{ row.old_index }} &rarr; {{ row.new_index }}", results)
+        self.assertIn("{{ row.old_index|series_index }} &rarr; {{ row.new_index|series_index }}", results)
         self.assertIn("{{ row.confidence }}", results)
         self.assertIn("{{ _(note) }}", results)
 
