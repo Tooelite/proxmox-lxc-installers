@@ -154,4 +154,10 @@ The [Immich installer](../../ct/immich.sh) and [installation script](../../insta
 
 Each supported Immich release has a `patches/immich/X.Y.Z/patch.sh` file. The installer uses only the patch matching its selected release and aborts if it is missing or cannot be applied. The source patch is checked before application and applied before building the server and web application.
 
-Current patch: [Immich v3.4.2](../../patches/immich/3.4.2/patch.sh). New releases require a corresponding version-specific patch reviewed against the upstream source.
+Current patch: [Immich v3.4.3](../../patches/immich/3.4.3/patch.sh). New releases require a corresponding version-specific patch reviewed against the upstream source.
+
+### Why the fork stays on Immich v3.4.3 for now
+
+Immich 4.0.0 changes parts of the API and of the database schema that the companion tools distributed by this repository rely on. [Immich Tools](../../ct/immich-tools.sh) (immich-power-tools) and [Immich ReverseGeo](../../ct/immich-reversegeo.sh) have not published Immich 4 support yet; moving Immich ahead of them would silently break working installations. This fork therefore keeps the release pinned to the last Immich version known to work with both tools and advances it only after a new release has been reviewed, patched and tested together with them.
+
+Only the Immich release is held back. The installer scripts themselves continue to follow Community Scripts upstream changes.
