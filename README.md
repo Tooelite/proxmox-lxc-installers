@@ -20,7 +20,7 @@ Native Proxmox VE installers based on [Community Scripts](https://github.com/com
 
 ## AutoCaliWeb
 
-![Illustration of an AutoCaliWeb library on a monitor beside an e-reader, books and a home server](.github/assets/autocaliweb-lxc-banner.webp)
+![Illustration of an AutoCaliWeb library on a monitor beside an e-reader, books and a home server](.github/assets/autocaliweb-lxc-banner-v2.webp)
 
 | Installer | Description | Documentation |
 | --- | --- | --- |
