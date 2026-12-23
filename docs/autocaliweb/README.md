@@ -110,6 +110,6 @@ Metadata Cleanup and its admin entry (earlier interface screenshots):
 
 ![Metadata Cleanup entry in the AutoCaliWeb configuration overview](screenshots/admin-configuration.webp)
 
-## License and origin
+## License
 
-The [metadata tools](../../misc/autocaliweb) and [ACW patches](../../patches/autocaliweb) retain [GPL-3.0-or-later](../../misc/autocaliweb/LICENSE). They originate from [autocaliweb-metadata-cleanup](https://github.com/Tooelite/autocaliweb-metadata-cleanup/tree/cdccfa501f176723de0ebe0d13e951e7efc81e74). The surrounding Community Scripts installer is [MIT licensed](../../LICENSE).
+The [metadata tools](../../misc/autocaliweb) and [ACW patches](../../patches/autocaliweb) retain [GPL-3.0-or-later](../../misc/autocaliweb/LICENSE). The surrounding Community Scripts installer is [MIT licensed](../../LICENSE).
