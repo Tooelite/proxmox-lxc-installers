@@ -4,7 +4,7 @@
 
 [![Project license: MIT](../../.github/assets/badges/license-mit.svg)](../../LICENSE)
 [![Platform: Proxmox VE](../../.github/assets/badges/platform-proxmox.svg)](https://www.proxmox.com/en/products/proxmox-virtual-environment/overview)
-[![Installer: v0.1.0-rc1](../../.github/assets/badges/installer-v0.1.0-rc1.svg)](https://github.com/Tooelite/immich-lxc-installers/releases)
+[![Installer: v0.1.0-rc1](../../.github/assets/badges/installer-v0.1.0-rc1.svg)](https://github.com/Tooelite/proxmox-lxc-installers/releases)
 [![Guide: Installation](../../.github/assets/badges/guide-install.svg)](#installation-and-updates)
 
 This fork of [Community Scripts - Proxmox VE](https://github.com/community-scripts/ProxmoxVE) is intended for installations that keep their original photos and videos on separate storage and use Immich to index, organize and view them. It builds Immich in an LXC without Docker, using the upstream installer and a release-specific source patch.
@@ -55,8 +55,8 @@ If the storage becomes temporarily unavailable, the patched automatic removal pa
 Run on the Proxmox VE host:
 
 ```bash
-COMMUNITY_SCRIPTS_URL=https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main \
-  bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/ct/immich.sh)"
+COMMUNITY_SCRIPTS_URL=https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main \
+  bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/ct/immich.sh)"
 ```
 
 Use `update` inside the Immich container. The generated update entrypoint loads this fork's Immich script using the pinned, unchanged upstream Community Scripts Core. To inspect its configured origin without running an update:
@@ -65,14 +65,14 @@ Use `update` inside the Immich container. The generated update entrypoint loads 
 cat "$(command -v update)"
 ```
 
-The script URL should point to `https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main`.
+The script URL should point to `https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main`.
 
 All three installers use a fixed Community Scripts Core commit (including `misc/update.sh`). The pin is a maintenance precaution and is advanced only by deliberate review and testing of upstream changes. See [Core maintenance](../../README.md#community-scripts-core-maintenance).
 
-**Existing containers:** if `/usr/bin/update` still points to Core `main`, invoke the fork script directly once inside this LXC to refresh the generated updater without running the unpinned helper. This is a normal update invocation (it may install a new application release). Select **Update Immich** if the Immich actions menu appears.
+**Existing containers:** if `/usr/bin/update` still references `Tooelite/immich-lxc-installers` or Core `main`, invoke the fork script directly once inside this LXC to refresh the generated updater without running the unpinned helper. This is a normal update invocation (it may install a new application release). Select **Update Immich** if the Immich actions menu appears.
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/ct/immich.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/ct/immich.sh)"
 cat /usr/bin/update
 ```
 

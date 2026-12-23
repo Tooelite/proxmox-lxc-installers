@@ -1,4 +1,4 @@
-# Immich LXC Installers
+# Proxmox LXC Installers
 
 Native Proxmox VE installers based on [Community Scripts](https://github.com/community-scripts/ProxmoxVE).
 

@@ -4,7 +4,7 @@ Standalone native [Immich ReverseGeo](https://github.com/immich-reversegeo/immic
 
 [![Project license: MIT](../../.github/assets/badges/license-mit.svg)](../../LICENSE)
 [![Platform: Proxmox VE](../../.github/assets/badges/platform-proxmox.svg)](https://www.proxmox.com/en/products/proxmox-virtual-environment/overview)
-[![Installer: v0.1.0-rc2](../../.github/assets/badges/installer-v0.1.0-rc2.svg)](https://github.com/Tooelite/immich-lxc-installers/releases)
+[![Installer: v0.1.0-rc2](../../.github/assets/badges/installer-v0.1.0-rc2.svg)](https://github.com/Tooelite/proxmox-lxc-installers/releases)
 [![Guide: Installation](../../.github/assets/badges/guide-install.svg)](#install-on-proxmox)
 
 ## Recommended LXC settings
@@ -49,7 +49,7 @@ pct exec YOUR_CTID -- free -h
 Disable **Administration → Settings → Map & GPS Settings → Reverse Geocoding** in Immich to avoid conflicting location updates. Installation and `update` require manual confirmation and default to **no**. Unattended runs stop. Run on the Proxmox host:
 
 ```bash
-curl -fsSLo /tmp/immich-reversegeo-ct.sh https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/ct/immich-reversegeo.sh &&
+curl -fsSLo /tmp/immich-reversegeo-ct.sh https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/ct/immich-reversegeo.sh &&
   bash /tmp/immich-reversegeo-ct.sh
 ```
 
@@ -107,14 +107,14 @@ The installer saves the verified connection in `/etc/immich-reversegeo/service.e
 To retry on the Proxmox host, replace `101` with the **ReverseGeo** LXC ID. The helper prompts for the Immich ID.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
+curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
   bash /root/immich-db.sh immich-reversegeo 101
 ```
 
 If the client already has credentials and only the rule is missing, run this inside the **Immich LXC** with the client's actual IPv4 address:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
+curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
   bash /root/immich-db.sh --allow 192.168.1.11
 ```
 
@@ -178,10 +178,10 @@ RC2 updates the installer and still uses Immich ReverseGeo v0.1.0. No reinstall 
 update
 ```
 
-If the old updater uses an unpinned Core or points to a different repository, run the fork script once **inside the LXC** to refresh the updater.
+If the updater still references `Tooelite/immich-lxc-installers`, another repository or an unpinned Core, run the fork script once **inside the LXC** to refresh the updater.
 
 ```bash
-curl -fsSLo /tmp/immich-reversegeo-ct.sh https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/ct/immich-reversegeo.sh &&
+curl -fsSLo /tmp/immich-reversegeo-ct.sh https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/ct/immich-reversegeo.sh &&
   bash /tmp/immich-reversegeo-ct.sh
 ```
 

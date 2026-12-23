@@ -5,12 +5,12 @@
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://github.com/immich-reversegeo/immich-reversegeo
 
-IMMICH_FORK="https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main"
-export COMMUNITY_SCRIPTS_URL="${COMMUNITY_SCRIPTS_URL:-$IMMICH_FORK}"
-# Keep explicit custom origins, but never let upstream main bypass this installer.
+INSTALLER_FORK="https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main"
+export COMMUNITY_SCRIPTS_URL="${COMMUNITY_SCRIPTS_URL:-$INSTALLER_FORK}"
+# Migrate previous fork URLs and upstream main while preserving custom origins.
 case "${COMMUNITY_SCRIPTS_URL%/}" in
-  https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main)
-    COMMUNITY_SCRIPTS_URL="$IMMICH_FORK"
+  https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main|https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main)
+    COMMUNITY_SCRIPTS_URL="$INSTALLER_FORK"
     ;;
 esac
 # Pin the upstream Core (including misc/update.sh); advance only during manual maintenance.

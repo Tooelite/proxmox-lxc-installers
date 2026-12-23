@@ -4,12 +4,12 @@ RELEASE="v3.4.3"
 readonly RELEASE
 # bash -c has no checkout path for the core to infer its origin from.
 # Set the scripts origin before bootstrap; keep the upstream core unchanged.
-IMMICH_FORK="https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main"
-export COMMUNITY_SCRIPTS_URL="${COMMUNITY_SCRIPTS_URL:-$IMMICH_FORK}"
-# Keep explicit custom origins, but never let upstream main bypass the fork patch.
+INSTALLER_FORK="https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main"
+export COMMUNITY_SCRIPTS_URL="${COMMUNITY_SCRIPTS_URL:-$INSTALLER_FORK}"
+# Migrate previous fork URLs and upstream main while preserving custom origins.
 case "${COMMUNITY_SCRIPTS_URL%/}" in
-  https://raw.githubusercontent.com/Tooelite/immich-community-installer/main|https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main)
-    COMMUNITY_SCRIPTS_URL="$IMMICH_FORK"
+  https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main|https://raw.githubusercontent.com/Tooelite/immich-community-installer/main|https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main)
+    COMMUNITY_SCRIPTS_URL="$INSTALLER_FORK"
     ;;
 esac
 

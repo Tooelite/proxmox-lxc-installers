@@ -4,7 +4,7 @@ Standalone native [Immich Power Tools](https://github.com/immich-power-tools/imm
 
 [![Project license: MIT](../../.github/assets/badges/license-mit.svg)](../../LICENSE)
 [![Platform: Proxmox VE](../../.github/assets/badges/platform-proxmox.svg)](https://www.proxmox.com/en/products/proxmox-virtual-environment/overview)
-[![Installer: v0.1.0-rc1](../../.github/assets/badges/installer-v0.1.0-rc1.svg)](https://github.com/Tooelite/immich-lxc-installers/releases)
+[![Installer: v0.1.0-rc1](../../.github/assets/badges/installer-v0.1.0-rc1.svg)](https://github.com/Tooelite/proxmox-lxc-installers/releases)
 [![Guide: Installation](../../.github/assets/badges/guide-install.svg)](#installation)
 
 ## Recommended LXC settings
@@ -42,7 +42,7 @@ Keep the standard Community Scripts settings. Immich Power Tools does not requir
 Run on the Proxmox VE host:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/ct/immich-tools.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/ct/immich-tools.sh)"
 ```
 
 ### Automatic connection during installation
@@ -58,14 +58,14 @@ The installer sets `IMMICH_URL` to the Immich LXC's HTTP address on port 2283. U
 To retry on the Proxmox host, replace `101` with the **Tools** LXC ID. The helper prompts for the Immich ID.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
+curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
   bash /root/immich-db.sh immich-tools 101
 ```
 
 If the client already has credentials and only the rule is missing, run this inside the **Immich LXC** with the client's actual IPv4 address:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
+curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/misc/immich-db.sh -o /root/immich-db.sh &&
   bash /root/immich-db.sh --allow 192.168.1.11
 ```
 
@@ -184,10 +184,10 @@ Installation and updates compare the installer fork against Community Scripts. I
 
 All three installers use a fixed Community Scripts Core commit (including `misc/update.sh`). The pin is a maintenance precaution and is advanced only by deliberate review and testing of upstream changes. See [Core maintenance](../../README.md#community-scripts-core-maintenance).
 
-**Existing containers:** if `/usr/bin/update` still points to Core `main`, invoke the fork script directly once inside this LXC to refresh the generated updater without running the unpinned helper. This is a normal update invocation (it may install a new application release).
+**Existing containers:** if `/usr/bin/update` still references `Tooelite/immich-lxc-installers` or Core `main`, invoke the fork script directly once inside this LXC to refresh the generated updater without running the unpinned helper. This is a normal update invocation (it may install a new application release).
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main/ct/immich-tools.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/ct/immich-tools.sh)"
 cat /usr/bin/update
 ```
 

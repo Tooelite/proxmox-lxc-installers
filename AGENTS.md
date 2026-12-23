@@ -1,4 +1,4 @@
-# Maintenance instructions for Immich LXC Installers
+# Maintenance instructions for Proxmox LXC Installers
 
 Applies to Immich, Immich Tools and Immich ReverseGeo. Read this file before changing any of these installers. The inherited `CONTRIBUTING.md` describes upstream contribution rules, not this fork's maintenance and release policy.
 
@@ -6,7 +6,7 @@ Applies to Immich, Immich Tools and Immich ReverseGeo. Read this file before cha
 
 Acceptance covers LXC provisioning, dependencies, builds, configuration, service operation, integration, updates, persistent state and fork-specific changes such as Immich asset protection. Leave unchanged application logic to upstream. Limit compatibility checks to what the installer or updater depends on.
 
-- Repository: `Tooelite/immich-lxc-installers`; integrate reviewed changes into `main`. Do not push changes to the upstream projects or blindly merge/reset to upstream.
+- Repository: `Tooelite/proxmox-lxc-installers`; integrate reviewed changes into `main`. Do not push changes to the upstream projects or blindly merge/reset to upstream.
 - Native, independent Proxmox LXCs; no Docker, new application fork, new test framework or unnecessary helper layer. Inspect the actual upstream and fork code before proposing changes. Reuse Community Scripts mechanisms.
 - Keep the installer and updater pointed at this fork. Preserve explicit development overrides, but never substitute Community Scripts ProxmoxVE main for the production fork. Keep unrelated inherited scripts untouched.
 - All maintained CT scripts must use the same explicit immutable Community Scripts Core commit in `COMMUNITY_SCRIPTS_CORE_URL`, not `main`. The generated `/usr/bin/update` must use that pin for `misc/update.sh`. A changed pin is an intentional maintenance decision, never an automatic side effect of an update or upstream sync.

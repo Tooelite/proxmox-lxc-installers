@@ -186,7 +186,7 @@ fi
 
 app=$1
 client_id=$2
-origin=${3:-https://raw.githubusercontent.com/Tooelite/immich-lxc-installers/main}
+origin=${3:-https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main}
 [[ $app == immich-tools || $app == immich-reversegeo ]] && [[ $client_id =~ ^[1-9][0-9]{2,8}$ ]] || exit 1
 client_ip=$(lxc_ipv4 "$client_id")
 private_ipv4 "$client_ip" || { echo "A private client IPv4 on eth0 is required."; exit 1; }
