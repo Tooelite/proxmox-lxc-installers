@@ -1,0 +1,302 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="container-fluid">
+  <div class="row">
+    <div class="col">
+      <h2>{{ _('Mass Assign Series') }}</h2>
+      <form method="get" action="{{ url_for('mass_assign_series.index') }}" class="form-inline" id="assign-search">
+        <div role="group" aria-label="{{ _('Metadata search') }}" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="checkbox">
+            <label><input type="checkbox" id="assign-metadata-filter" name="metadata_filter" value="1"{% if filters.metadata_filter == '1' %} checked{% endif %}> {{ _('Metadata filter') }}</label>
+          </div>
+          <div class="form-group">
+            <label for="assign-field">{{ _('Metadata field') }}</label>
+            <select class="form-control" id="assign-field" name="field"{% if filters.metadata_filter != '1' %} disabled{% endif %}>
+              {% for field in fields %}
+              <option value="{{ field }}"{% if filters.field == field %} selected{% endif %}>{{ _(field|capitalize) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="assign-mode">{{ _('Search mode') }}</label>
+            <select class="form-control" id="assign-mode" name="mode"{% if filters.metadata_filter != '1' %} disabled{% endif %}>
+              <option value="contains"{% if filters.mode == 'contains' %} selected{% endif %}>{{ _('Contains') }}</option>
+              <option value="exact"{% if filters.mode == 'exact' %} selected{% endif %}>{{ _('Exact (=)') }}</option>
+              <option value="like"{% if filters.mode == 'like' %} selected{% endif %}>{{ _('Pattern (LIKE)') }}</option>
+              <option value="empty"{% if filters.mode == 'empty' %} selected{% endif %}>{{ _('Is empty') }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="assign-query">{{ _('Search values') }}</label>
+            <textarea class="form-control" id="assign-query" name="query" rows="2"{% if filters.metadata_filter != '1' or filters.mode == 'empty' %} disabled{% endif %} placeholder="{{ _('One value or pattern per line') }}">{{ filters.query }}</textarea>
+          </div>
+        </div>
+        <div role="group" aria-label="{{ _('Title search') }}" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="checkbox">
+            <label><input type="checkbox" id="assign-title-filter" name="title_filter" value="1"{% if filters.title_filter == '1' %} checked{% endif %}> {{ _('Title filter') }}</label>
+          </div>
+          <div class="form-group">
+            <label for="assign-title-mode">{{ _('Title search mode') }}</label>
+            <select class="form-control" id="assign-title-mode" name="title_mode"{% if filters.title_filter != '1' %} disabled{% endif %}>
+              <option value="contains"{% if filters.title_mode == 'contains' %} selected{% endif %}>{{ _('Contains') }}</option>
+              <option value="exact"{% if filters.title_mode == 'exact' %} selected{% endif %}>{{ _('Exact (=)') }}</option>
+              <option value="like"{% if filters.title_mode == 'like' %} selected{% endif %}>{{ _('Pattern (LIKE)') }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="assign-title-query">{{ _('Book titles') }}</label>
+            <textarea class="form-control" id="assign-title-query" name="title_query" rows="2"{% if filters.title_filter != '1' %} disabled{% endif %} placeholder="{{ _('One title or pattern per line') }}">{{ filters.title_query }}</textarea>
+          </div>
+          <button type="submit" class="btn btn-default" id="assign-search-submit"{% if filters.metadata_filter != '1' and filters.title_filter != '1' %} disabled{% endif %}>{{ _('Search') }}</button>
+        </div>
+      </form>
+      <p><a class="btn btn-danger" href="{{ url_for('mass_assign_series.index') }}">{{ _('Reset') }}</a></p>
+      {% if error %}<p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ error }}</strong></p>{% endif %}
+      {% if proposal %}
+      <section id="assignment-preview">
+        <h3>{{ _('Assignment Preview') }}</h3>
+        <p>{{ _('Target series') }}: <strong>{{ proposal.plan.target }}</strong> · {{ _('Affected books') }}: {{ proposal.plan.books|length }}</p>
+        <form method="post" action="{{ url_for('mass_assign_series.apply', **filters) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="record_id" value="{{ proposal.id }}">
+          {% for key, value in filters.items() %}
+          <input type="hidden" name="{{ key }}" value="{{ value }}">
+          {% endfor %}
+          <input type="hidden" name="target" value="{{ target }}">
+          <input type="hidden" name="assignment" value="{{ assignment }}">
+          {% for id in selected %}
+          <input type="hidden" name="books" value="{{ id }}">
+          {% endfor %}
+          <table class="table table-striped">
+            <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Before') }}</th><th>{{ _('After') }}</th><th>{{ _('Series index') }}</th><th>{{ _('Exclude') }}</th></tr></thead>
+            <tbody>
+              {% for id, change in proposal.plan.books.items() %}
+              <tr>
+                <td><a href="{{ url_for('web.show_book', book_id=id|int) }}">{{ titles[id|int] }}</a></td>
+                <td>{{ change.old_names|join(', ') }}</td>
+                <td>{{ change.new_names|join(', ') }}</td>
+                <td>{{ change.series_index }}</td>
+                <td><input type="checkbox" name="exclude" value="{{ id }}" aria-label="{{ _('Exclude') }}: {{ titles[id|int] }}"></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <button type="submit" class="btn btn-default btn-warning">{{ _('Confirm Replace Series') if proposal.plan.mode == 'replace' else _('Confirm Assign Series') }}</button>
+          <button type="submit" class="btn btn-default" formaction="{{ url_for('mass_assign_series.index') }}">{{ _('Back to Results') }}</button>
+        </form>
+      </section>
+      {% elif groups %}
+      <form method="post" action="{{ url_for('mass_assign_series.preview') }}" id="assign-results">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, value in filters.items() %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        <div class="form-inline" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="form-group">
+            <label for="assign-target">{{ _('Target series') }}</label>
+            <input class="form-control" id="assign-target" name="target" list="assign-series" value="{{ target }}" required>
+            <datalist id="assign-series">
+              {% for series in series_names %}<option value="{{ series }}">{% endfor %}
+            </datalist>
+          </div>
+          <label class="radio-inline"><input type="radio" name="assignment" value="add"{% if assignment != 'replace' %} checked{% endif %}> {{ _('Assign only to books without a series') }}</label>
+          <label class="radio-inline"><input type="radio" name="assignment" value="replace"{% if assignment == 'replace' %} checked{% endif %}> {{ _('Replace existing series') }}</label>
+          <button class="btn btn-default" type="submit">{{ _('Preview Assignment') }}</button>
+        </div>
+        {% if filters.metadata_filter == '1' and filters.mode != 'empty' %}
+        <section class="panel panel-default">
+          <div class="panel-heading">
+            <h4 class="panel-title">{{ _('Metadata Search Results') }}</h4>
+          </div>
+          <div class="panel-collapse">
+            <div class="panel-body">
+              <table class="table table-striped">
+                <thead><tr><th>{{ _('Value') }}</th><th>{{ _('Books') }}</th><th>{{ _('Select') }}</th></tr></thead>
+                <tbody>
+                  {% for group in groups %}
+                  <tr>
+                    <td>{{ group.name }}</td>
+                    <td>{{ group.books|length }}</td>
+                    <td><input type="checkbox" data-assign-books="{{ group.books|join(' ') }}" aria-label="{{ _('Select') }}: {{ group.name }}"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        {% endif %}
+        <section class="panel panel-default">
+          <div class="panel-heading">
+            <h4 class="panel-title">{{ _('Matching Books') }} ({{ match_count }})</h4>
+          </div>
+          <div class="panel-collapse">
+            <div class="panel-body">
+              <div class="checkbox">
+                <label><input type="checkbox" id="assign-all"> {{ _('Select all matching books') }}</label>
+                &middot; {{ _('Selected books:') }} <span id="assign-count">{{ selected|length }}</span>
+              </div>
+              <table class="table table-striped">
+                <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Authors') }}</th><th>{{ _('Series') }}</th><th>{{ _('Series index') }}</th><th>{{ _('Select') }}</th></tr></thead>
+                <tbody>
+                  {% for book in rows %}
+                  <tr>
+                    <td><a href="{{ url_for('web.show_book', book_id=book.id) }}">{{ book.title }}</a></td>
+                    <td>{{ book.authors|join(' & ') }}</td>
+                    <td>{{ book.series|join(', ') }}</td>
+                    <td>{{ book.series_index }}</td>
+                    <td><input type="checkbox" name="books" value="{{ book.id }}"{% if book.id|string in selected %} checked{% endif %} aria-label="{{ _('Select') }}: {{ book.title }}"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              <button class="btn btn-default" type="submit">{{ _('Preview Assignment') }}</button>
+            </div>
+          </div>
+        </section>
+      </form>
+      {% elif filters.metadata_filter == '1' or filters.title_filter == '1' %}
+      <p>{{ _('No matching books.') }}</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if history and not proposal %}
+  <div class="row">
+    <div class="col">
+      <h2>{{ _('Assignment History') }}</h2>
+      <table class="table table-striped">
+        <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Target series') }}</th><th>{{ _('Affected books') }}</th><th>{{ _('Status') }}</th><th></th></tr></thead>
+        <tbody>
+          {% for record in history %}
+          <tr>
+            <td>{{ record.created[:19] }}</td>
+            <td>{{ record.plan.target }} ({{ _('Replace') if record.plan.mode == 'replace' else _('Assign') }})</td>
+            <td>{{ record.applied_books|length if record.applied_books is defined else record.plan.books|length }}</td>
+            <td>{{ record.state }}
+              {% if record.failure is defined %}<div>{{ record.failure }}</div>{% endif %}
+              <details>
+                <summary>{{ _('Book results') }}</summary>
+                <ul>
+                  {% for id, change in record.plan.books.items() %}
+                  <li>{{ titles.get(id|int, _('Book') ~ ' ' ~ id) }}: {{ change.old_names|join(', ') }} &rarr; {{ change.new_names|join(', ') }} ({{ _('Series index') }}: {{ change.series_index }}){% if record.applied_books is defined and id not in record.applied_books %} ({{ _('Excluded') }}){% endif %}
+                    {% if record.results is defined and id in record.results %}
+                    {% if record.results[id].actual is defined %}<div>{{ _('Actual') }}: {{ record.results[id].actual|join(', ') }} ({{ record.results[id].actual_index }})</div>
+                    {% else %}<div>{{ _(record.results[id].reason) }}</div>{% endif %}
+                    {% endif %}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+            </td>
+            <td>
+              {% if record.state == 'applied' %}
+              <form method="post" action="{{ url_for('mass_assign_series.undo', **filters) }}" style="display:inline-block">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="record_id" value="{{ record.id }}">
+                <button class="btn btn-default" type="submit">{{ _('Undo') }}</button>
+              </form>
+              {% endif %}
+              {% if record.state in deletable_states %}
+              <form method="post" action="{{ url_for('mass_assign_series.delete_history', **filters) }}" style="display:inline-block" data-assign-delete>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="record_id" value="{{ record.id }}">
+                <button class="btn btn-default btn-danger" type="button">{{ _('Delete') }}</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <form method="post" action="{{ url_for('mass_assign_series.clear_history', **filters) }}" data-assign-delete="all">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-default btn-danger" type="button">{{ _('Clear History') }}</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block modal %}
+{% if history and not proposal %}{{ delete_confirm_modal() }}{% endif %}
+{% endblock %}
+{% block js %}
+<script>
+  (() => {
+    const searchForm = document.getElementById('assign-search');
+    if (searchForm) {
+      const metadata = document.getElementById('assign-metadata-filter');
+      const title = document.getElementById('assign-title-filter');
+      const field = document.getElementById('assign-field');
+      const mode = document.getElementById('assign-mode');
+      const query = document.getElementById('assign-query');
+      const titleMode = document.getElementById('assign-title-mode');
+      const titleQuery = document.getElementById('assign-title-query');
+      const searchButton = document.getElementById('assign-search-submit');
+      const controls = [field, mode, query, titleMode, titleQuery];
+
+      function updateSearch() {
+        field.disabled = mode.disabled = !metadata.checked;
+        query.disabled = !metadata.checked || mode.value === 'empty';
+        titleMode.disabled = titleQuery.disabled = !title.checked;
+        searchButton.disabled = (!metadata.checked && !title.checked)
+          || (!query.disabled && !query.value.trim())
+          || (!titleQuery.disabled && !titleQuery.value.trim());
+      }
+      searchForm.addEventListener('change', updateSearch);
+      searchForm.addEventListener('input', updateSearch);
+      searchForm.addEventListener('submit', event => {
+        updateSearch();
+        if (searchButton.disabled) event.preventDefault();
+      });
+      // Keep dormant values when submitting the active filters.
+      searchForm.addEventListener('formdata', event => {
+        controls.filter(control => control.disabled).forEach(control => {
+          event.formData.set(control.name, control.value);
+        });
+      });
+      window.addEventListener('pageshow', updateSearch);
+      updateSearch();
+    }
+    const form = document.getElementById('assign-results');
+    if (form) {
+      const boxes = Array.from(form.querySelectorAll('input[name="books"]'));
+      const groups = Array.from(form.querySelectorAll('[data-assign-books]')).map(toggle => ({
+        toggle, ids: new Set(toggle.dataset.assignBooks.split(' '))
+      }));
+      const buttons = form.querySelectorAll('button[type="submit"]');
+      const all = document.getElementById('assign-all');
+      function refresh() {
+        const selected = new Set(boxes.filter(box => box.checked).map(box => box.value));
+        document.getElementById('assign-count').textContent = selected.size;
+        buttons.forEach(button => { button.disabled = !selected.size; });
+        groups.forEach(({toggle, ids}) => {
+          toggle.checked = Array.from(ids).every(id => selected.has(id));
+          toggle.indeterminate = !toggle.checked && Array.from(ids).some(id => selected.has(id));
+        });
+        all.checked = boxes.every(box => box.checked);
+        all.indeterminate = !all.checked && selected.size > 0;
+      }
+      function setBooks(ids, checked) {
+        boxes.forEach(box => { if (ids.has(box.value)) box.checked = checked; });
+        refresh();
+      }
+      boxes.forEach(box => box.addEventListener('change', refresh));
+      groups.forEach(({toggle, ids}) => toggle.addEventListener('change', () => setBooks(ids, toggle.checked)));
+      all.addEventListener('change', () => setBooks(new Set(boxes.map(box => box.value)), all.checked));
+      window.addEventListener('pageshow', refresh);
+      refresh();
+    }
+    document.querySelectorAll('form[data-assign-delete]').forEach(form => {
+      form.querySelector('button[type="button"]').addEventListener('click', () => {
+        const clear = form.dataset.assignDelete === 'all';
+        const modal = document.getElementById('GeneralDeleteModal');
+        modal.querySelector('.modal-header').classList.remove('bg-danger');
+        modal.querySelector('#btnConfirmYes-GeneralDeleteModal').classList.add('btn-default');
+        confirmDialog('assign-delete', 'GeneralDeleteModal', form, confirmed => confirmed.submit(),
+          undefined, { header: clear ? {{ _('Clear History')|tojson }} : {{ _('Delete history entry')|tojson }},
+          main: clear ? {{ _('Delete all completed, accessible history entries? Undo will no longer be available for them. Books are unchanged.')|tojson }} : {{ _('Delete this history entry? Undo will no longer be available for it. Books are unchanged.')|tojson }} });
+      });
+    });
+  })();
+</script>
+{% endblock %}

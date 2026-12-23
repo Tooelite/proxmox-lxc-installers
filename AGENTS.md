@@ -1,6 +1,6 @@
 # Maintenance instructions for Proxmox LXC Installers
 
-Applies to Immich, Immich Tools and Immich ReverseGeo. Read this file before changing any of these installers. The inherited `CONTRIBUTING.md` describes upstream contribution rules, not this fork's maintenance and release policy.
+Applies to AutoCaliWeb, Immich, Immich Tools and Immich ReverseGeo. Read this file before changing any of these installers. The inherited `CONTRIBUTING.md` describes upstream contribution rules, not this fork's maintenance and release policy.
 
 ## Scope and invariants
 
@@ -24,6 +24,12 @@ Perform an individual, manual maintenance review approximately monthly to keep d
 4. Apply the app-specific policy below. Keep all existing fork-specific behavior. If a change is not necessary, leave it out.
 5. Check the actual diff, Bash syntax of changed scripts, matching Core pins, canonical origins, and relevant existing checks. Check changed installation or update behavior in an LXC when needed and available; reuse existing checks. Do not invent test results. Preserve current data and config.
 6. Update the app README for changes in usage and the relevant roadmap for remaining work. Record reviewed upstream references and public technical decisions in the commit message. Integrate reviewed increments in main; do not publish an application-specific release tag without the applicable approval. No automatic upstream sync, forced release promotion or automatic deployment.
+
+## AutoCaliWeb - native installer with metadata tools
+
+- Keep the approved Codeberg release aligned in both scripts. Review the exact release, patch and file digests in `patches/autocaliweb/<version>/` before advancing it. Verify the supported upgrade path before adding a new release. Never deploy an unreviewed latest version.
+- Keep the GPL metadata tools and their tests under `misc/autocaliweb/`. Run `python3 -B -m unittest discover -s tests` there. Preserve the retained checkout for exact replacement and reversal. Check tool updates even when ACW has not changed.
+- Existing containers switch their updater manually using the [AutoCaliWeb guide](docs/autocaliweb/README.md). Keep this one-time step out of the CT script. Use the same Core pin as the other installers, including in the manual command.
 
 ## Immich - patch of the existing Community LXC installer
 
@@ -57,7 +63,7 @@ Use the installer slug for tags (e.g. `immich-reversegeo-v0.1.0-rc1`) and the pr
 
 ## Console update contract
 
-- All three CT scripts perform the existing repository-wide GitHub fork comparison before `start`: compare Community ProxmoxVE main with this fork's main and validate `behind_by`. A successful zero count is reported. A positive count or failed/invalid response warns and requires explicit confirmation (default no, unattended stops). The check is an advisory gate for proceeding with the existing fork, not a sync or a per-application compatibility verdict.
-- The generated updater pulls this fork's CT script and the pinned Core helper. Each CT script checks the installed application's recorded script/Core origin, slug/name and helper reference before the fork check and `start`, using the existing Core `write_update_entrypoint` on mismatch. Limit the refresh to an existing application container, never the host. Preserve this early ordering even if no application update is available. The runtime Core website/catalog is still external; a pin fixes code, not catalog responses.
-- After an intentional pin change, verify `cat /usr/bin/update` and normal update behavior in each affected LXC, including the no-new-release path and cancellation by an upstream breaking-change advisory. Refresh the stored pin before the application-update decision, so a cancelled application update does not leave the entrypoint on an outdated or floating Core reference. Preserve the existing advisory and release checks; do not bypass them. Existing installations still using a floating Core must invoke the fork CT script directly once, as documented in the app READMEs. Do not overwrite a running updater in place or bypass the fork/release checks.
+- All maintained CT scripts perform the existing repository-wide GitHub fork comparison before `start`: compare Community ProxmoxVE main with this fork's main and validate `behind_by`. A successful zero count is reported. A positive count or failed/invalid response warns and requires explicit confirmation (default no, unattended stops). The check is an advisory gate for proceeding with the existing fork, not a sync or a per-application compatibility verdict.
+- The generated updater pulls this fork's CT script and the pinned Core helper. Each Immich CT script checks the installed application's recorded script/Core origin, slug/name and helper reference before the fork check and `start`, using the existing Core `write_update_entrypoint` on mismatch. Limit the refresh to an existing application container, never the host. Preserve this early ordering even if no application update is available. The runtime Core website/catalog is still external; a pin fixes code, not catalog responses.
+- After an intentional pin change, verify `cat /usr/bin/update` and normal update behavior in each affected LXC, including the no-new-release path and cancellation by an upstream breaking-change advisory. Refresh the stored pin before the application-update decision, so a cancelled application update does not leave the entrypoint on an outdated or floating Core reference. Preserve the existing advisory and release checks; do not bypass them. Existing Immich installations still using a floating Core must invoke the fork CT script directly once, as documented in the app READMEs. Do not overwrite a running updater in place or bypass the fork/release checks.
 - No live deployment is implied by a maintenance commit. Report blockers and untested behavior clearly.

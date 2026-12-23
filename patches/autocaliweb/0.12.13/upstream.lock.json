@@ -1,0 +1,64 @@
+{
+  "repository": "https://codeberg.org/gelbphoenix/autocaliweb",
+  "supported_release": "v0.12.13",
+  "archive_url": "https://codeberg.org/gelbphoenix/autocaliweb/archive/v0.12.13.tar.gz",
+  "archive_sha256": "efe8edb466ab1a9e2a144d4e26e932d8189d9a0e6f2c411f754d0a2e9e2dbf10",
+  "files": {
+    "cps/main.py": {
+      "before_sha256": "ced681d5fb7c47c937dd9296a6124932b44b40d2c3e18d53983f2a39e4144812",
+      "after_sha256": "bd40841cb609971b61b7a4f615d7bc060c2ddc77583b6aae5910c39fe9da561d"
+    },
+    "cps/templates/admin.html": {
+      "before_sha256": "5111c27a4282175a395f5ea48afd1da98f847ab6c779a30d204139828e1fb5fb",
+      "after_sha256": "9d06aa53211fe2e099c50bc6b4b6e53179a0f8658b87a43a091b5cd5dc045a60"
+    },
+    "cps/db.py": {
+      "before_sha256": "c2fe62d26350a61ab0473efb29ef04b7725e096843ba559a253bbafdbf3e6556",
+      "after_sha256": "c2fe62d26350a61ab0473efb29ef04b7725e096843ba559a253bbafdbf3e6556"
+    },
+    "cps/admin.py": {
+      "before_sha256": "3ad1cfb1aa6fb5027e6b0957daa46455db1c62bae57972ab3d226168250c4271",
+      "after_sha256": "3ad1cfb1aa6fb5027e6b0957daa46455db1c62bae57972ab3d226168250c4271"
+    },
+    "cps/usermanagement.py": {
+      "before_sha256": "133bfeb7b5fb10fde14646b89649bfb55c9a371963f09ed2a0598708bf914835",
+      "after_sha256": "133bfeb7b5fb10fde14646b89649bfb55c9a371963f09ed2a0598708bf914835"
+    },
+    "cps/render_template.py": {
+      "before_sha256": "03d4e44178950e28c7695f89c401b15878795f02c83698a48dc636c9cfdebc2a",
+      "after_sha256": "03d4e44178950e28c7695f89c401b15878795f02c83698a48dc636c9cfdebc2a"
+    },
+    "cps/__init__.py": {
+      "before_sha256": "0861c3568fe63ea2861e3090e85ba202aa3b0c999e45f9ee903a465648c27505",
+      "after_sha256": "0861c3568fe63ea2861e3090e85ba202aa3b0c999e45f9ee903a465648c27505"
+    },
+    "cps/constants.py": {
+      "before_sha256": "d790114322ef07c4c169e2fc5bf9b1a3f7a08eb95ad2f7b549c05ea5cca3db19",
+      "after_sha256": "d790114322ef07c4c169e2fc5bf9b1a3f7a08eb95ad2f7b549c05ea5cca3db19"
+    },
+    "uv.lock": {
+      "before_sha256": "bf1fa372bab7a0b81709a236b5c8921099ebb505e2572a9b07450f728a153604",
+      "after_sha256": "bf1fa372bab7a0b81709a236b5c8921099ebb505e2572a9b07450f728a153604"
+    },
+    "cps/ub.py": {
+      "before_sha256": "5b71985207f19c588b645374f9835041bcfed3ab3f7a5b36f8455d0772e1dd2a",
+      "after_sha256": "5b71985207f19c588b645374f9835041bcfed3ab3f7a5b36f8455d0772e1dd2a"
+    },
+    "cps/config_sql.py": {
+      "before_sha256": "28e7e36930a462fac81beb730aa845d32788afda3f39a0c833914e0f3eb22d8e",
+      "after_sha256": "28e7e36930a462fac81beb730aa845d32788afda3f39a0c833914e0f3eb22d8e"
+    },
+    "cps/cli.py": {
+      "before_sha256": "285a64d1f4f7d824f885a1bbea78c0d41c1eabf7f83b6313a006ccf8542c528f",
+      "after_sha256": "285a64d1f4f7d824f885a1bbea78c0d41c1eabf7f83b6313a006ccf8542c528f"
+    },
+    "scripts/ingest_processor.py": {
+      "before_sha256": "1194511106c789350d837161dc27b135047f00b14a1ab3156d7bc137db1a2d2a",
+      "after_sha256": "28b8fd172f6c1e689f99dfe93a0a9b9d8bb9bca8195a8930bc268a3cf38b3f88"
+    },
+    "cps/editbooks.py": {
+      "before_sha256": "9bb96adeb7f52bbeada9543dd1d76e16e13761bf035e9f4738cd9d2508b8e78a",
+      "after_sha256": "48570896ce36a7487466fbb541a898ecb727e7ab596c8d210336ad2f86ff573c"
+    }
+  }
+}

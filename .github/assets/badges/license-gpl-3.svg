@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="20" viewBox="0 0 200 20" role="img" aria-labelledby="title">
+  <title id="title">Project license · GPL-3.0-or-later</title>
+  <rect width="200" height="20" rx="3" fill="#276348"/>
+  <path fill="#374151" d="M3 0H91V20H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3Z"/>
+  <g fill="#fff" font-family="Verdana, DejaVu Sans, sans-serif" font-size="11" text-anchor="middle">
+    <text x="45.5" y="14">Project license</text>
+    <text x="145.5" y="14">GPL-3.0-or-later</text>
+  </g>
+</svg>
+

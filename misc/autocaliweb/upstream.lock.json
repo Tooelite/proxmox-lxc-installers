@@ -1,0 +1,33 @@
+{
+  "autocaliweb_archived_reference": {
+    "repository": "https://github.com/gelbphoenix/autocaliweb",
+    "commit": "ded96028e8be2c6b0eb185baa3164d1935a50898"
+  },
+  "proxmox_lxc_installer_reference": {
+    "repository": "https://github.com/community-scripts/ProxmoxVE",
+    "commit": "046ee1fe3c5a44eceaf7f967ffc842d97cae8e21",
+    "path": "install/autocaliweb-install.sh"
+  },
+  "nextgen_design_reference": {
+    "repository": "https://github.com/new-usemame/Calibre-Web-NextGen",
+    "commit": "5cba1304f238ce7e743451e1bb6cf579f9add6fb",
+    "files": {
+      "cps/services/value_map.py": "b8e5c96f72cdb199a447d5272c0b99b038082780",
+      "cps/services/change_sets.py": "420cd656955b642a0cb1997ed19b2c3adad01cff",
+      "cps/services/fields.py": "488b10b7db10c75eaf3b263a50210d6044d7ac9d",
+      "cps/api/value_maps.py": "188df440374bcfaede6a17d3a775edb03326a318"
+    }
+  },
+  "community_scripts_core_reference": {
+    "repository": "https://github.com/community-scripts/core",
+    "commit": "1f3cda418c0db6e48905da7db0d7601e1f1f8d27",
+    "path": "lib/forge.func"
+  },
+  "calibre_api_reference": {
+    "repository": "https://github.com/kovidgoyal/calibre",
+    "commit": "ff45b678f2bea70291e1bb32b3f99e038fddcba2",
+    "path": "src/calibre/db/cache.py",
+    "source_version": "9.21.0",
+    "blob_sha": "2b596a42e6a9c9de9c4112d420393b883c6e1fae"
+  }
+}

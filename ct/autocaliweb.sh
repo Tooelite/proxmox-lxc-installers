@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
-_cs_boot="${COMMUNITY_SCRIPTS_CORE_DIR:-$(dirname "${BASH_SOURCE[0]}")/../../core}/core/build.func"
-source "$_cs_boot" 2>/dev/null || source <(curl -fsSL "${COMMUNITY_SCRIPTS_CORE_URL:-https://raw.githubusercontent.com/community-scripts/core/main}/core/build.func")
 # Copyright (c) 2021-2026 community-scripts ORG
 # Author: vhsdream
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://codeberg.org/gelbphoenix/autocaliweb
 
-APP="Autocaliweb"
+INSTALLER_FORK="https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main"
+export COMMUNITY_SCRIPTS_URL="${COMMUNITY_SCRIPTS_URL:-$INSTALLER_FORK}"
+# Pin the upstream Core (including misc/update.sh); advance only during manual maintenance.
+export COMMUNITY_SCRIPTS_CORE_URL="https://raw.githubusercontent.com/community-scripts/core/12d3081e45f10ab2cf0d257d16c3e1c6ec0d3854"
+# Do not let an unversioned local Core checkout override the pin.
+unset COMMUNITY_SCRIPTS_CORE_DIR COMMUNITY_SCRIPTS_DIR
+_cs_boot="$(curl -fsSL "${COMMUNITY_SCRIPTS_CORE_URL}/core/build.func")" || exit 1
+[[ -n "$_cs_boot" ]] || exit 1
+source <(printf '%s\n' "$_cs_boot") || exit 1
+unset _cs_boot
+
+APP="autocaliweb"
+ACW_RELEASE="v0.12.13"
 var_tags="${var_tags:-ebooks}"
 var_cpu="${var_cpu:-2}"
 var_ram="${var_ram:-2048}"
@@ -21,58 +31,44 @@ variables
 color
 catch_errors
 
+msg_warn "$(_cs_scripts_ref_line)"
+# Compare the fork with its parent before running the native installer or updater.
+autocaliweb_check_fork() {
+  local comparison behind
+  if ! comparison="$(_cs_curl_retry 'https://api.github.com/repos/community-scripts/ProxmoxVE/compare/main...Tooelite:main?per_page=1')" ||
+    ! behind="$(jq -er '.behind_by | select(type == "number" and . >= 0 and . == floor)' <<<"$comparison" 2>/dev/null)"; then
+    msg_warn "Could not check the installer fork against upstream"
+  elif ((behind == 0)); then
+    msg_ok "Installer fork is not behind community-scripts/ProxmoxVE"
+    return 0
+  else
+    msg_warn "Installer fork is $behind commit(s) behind community-scripts/ProxmoxVE"
+  fi
+  prompt_confirm "Continue with the current installer fork?" "n"
+}
+
+autocaliweb_check_fork || exit 1
+
 function update_script() {
   header_info
   check_container_storage
   check_container_resources
-  if [[ ! -d /opt/autocaliweb ]]; then
-    msg_error "No ${APP} Installation Found!"
-    exit
+
+  # Only this release has an approved patch. Never replace ACW with Codeberg latest.
+  if [[ ! -f /opt/autocaliweb/ACW_RELEASE || $(</opt/autocaliweb/ACW_RELEASE) != "$ACW_RELEASE" ]]; then
+    msg_error "Expected a native AutoCaliWeb $ACW_RELEASE installation. No changes made."
+    exit 1
   fi
 
-  RELEASE=$(get_latest_codeberg_release "gelbphoenix/autocaliweb")
-  if check_for_codeberg_release "autocaliweb" "gelbphoenix/autocaliweb"; then
-    msg_info "Stopping Services"
-    systemctl stop autocaliweb metadata-change-detector acw-ingest-service acw-auto-zipper
-    msg_ok "Stopped Services"
-
-    INSTALL_DIR="/opt/autocaliweb"
-    export VIRTUAL_ENV="${INSTALL_DIR}/venv"
-    $STD tar -cf ~/autocaliweb_bkp.tar "$INSTALL_DIR"/{metadata_change_logs,dirs.json,.env,scripts/ingest_watcher.sh,scripts/auto_zipper_wrapper.sh,scripts/metadata_change_detector_wrapper.sh}
-    fetch_and_deploy_codeberg_release "autocaliweb" "gelbphoenix/autocaliweb" "tarball" "latest" "/opt/autocaliweb"
-    setup_uv $INSTALL_DIR
-    
-    msg_info "Updating Autocaliweb"
-    cd "$INSTALL_DIR" 
-    if [[ ! -d "$VIRTUAL_ENV" ]]; then
-      $STD uv venv --clear "$VIRTUAL_ENV"
-    fi
-    $STD uv sync --all-extras --active
-    cd "$INSTALL_DIR"/koreader/plugins 
-    PLUGIN_DIGEST="$(find acwsync.koplugin -type f -name "*.lua" -o -name "*.json" | sort | xargs sha256sum | sha256sum | cut -d' ' -f1)"
-    echo "Plugin files digest: $PLUGIN_DIGEST" >acwsync.koplugin/"${PLUGIN_DIGEST}".digest
-    echo "Build date: $(date)" >>acwsync.koplugin/"${PLUGIN_DIGEST}".digest
-    echo "Files included:" >>acwsync.koplugin/"${PLUGIN_DIGEST}".digest
-    $STD zip -r koplugin.zip acwsync.koplugin/
-    cp -r koplugin.zip "$INSTALL_DIR"/cps/static
-    mkdir -p "$INSTALL_DIR"/metadata_temp
-    $STD tar -xf ~/autocaliweb_bkp.tar --directory /
-    KEPUB_VERSION="$(/usr/bin/kepubify --version)"
-    CALIBRE_RELEASE="$(get_latest_github_release "kovidgoyal/calibre")"
-    echo "${KEPUB_VERSION#v}" >"$INSTALL_DIR"/KEPUBIFY_RELEASE
-    echo "${CALIBRE_RELEASE#v}" >/"$INSTALL_DIR"/CALIBRE_RELEASE
-    sed 's/^/v/' ~/.autocaliweb >"$INSTALL_DIR"/ACW_RELEASE
-    chown -R acw:acw "$INSTALL_DIR"
-    rm ~/autocaliweb_bkp.tar
-    msg_ok "Updated Autocaliweb"
-
-    msg_info "Starting Services"
-    systemctl start autocaliweb metadata-change-detector acw-ingest-service acw-auto-zipper
-    msg_ok "Started Services"
-
-    msg_ok "Updated successfully!"
+  # The metadata tools can change independently of the ACW release.
+  local installer
+  if ! installer="$(_cs_fetch_text "misc/autocaliweb/install.sh")" || [[ -z "$installer" ]]; then
+    msg_error "Could not load the AutoCaliWeb metadata installer"
+    exit 1
   fi
-  exit
+  bash -c "$installer" autocaliweb apply || exit 1
+  msg_ok "AutoCaliWeb $ACW_RELEASE and metadata tools are up to date"
+  exit 0
 }
 
 start

@@ -1,0 +1,382 @@
+{% extends "layout.html" %}
+{% block body %}
+{# Match the native admin layout so the theme styles each section correctly. #}
+<div class="container-fluid">
+  <div class="row">
+    <div class="col">
+      <h2>{{ _('Metadata Cleanup') }}</h2>
+      <p>{{ _('Analyze spelling variants and review changes before merging metadata. Only books visible to your account are shown.') }}</p>
+      <ul class="list-unstyled">
+        <li><strong>{{ _('Merge Existing Metadata') }}:</strong> {{ _('Review and merge selected spellings in existing books.') }}</li>
+        <li><strong>{{ _('Save Mappings Only') }}:</strong> {{ _('Standardize future imports and metadata edits without changing existing books.') }}</li>
+        <li><strong>{{ _('Batch Merge Selected') }}:</strong> {{ _('Review and merge selected candidate groups on this page without saving mappings.') }}</li>
+        <li><strong>{{ _('Apply Saved Mappings') }}:</strong> {{ _('Review and apply saved mappings to existing books together.') }}</li>
+      </ul>
+      <form method="get" action="{{ url_for('metadata_cleanup.index') }}" class="form-inline">
+        <div role="group" aria-label="{{ _('Automatic analysis') }}" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="form-group">
+            <label for="cleanup-field">{{ _('Metadata field') }}</label>
+            <select class="form-control" id="cleanup-field" name="field">
+              {% for field in fields %}
+              <option value="{{ field }}"{% if field == scan.field %} selected{% endif %}>{{ _(field|capitalize) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="checkbox">
+            <label><input type="checkbox" name="typos" value="1"{% if scan.include_typos %} checked{% endif %}> {{ _('Include possible typos') }}</label>
+          </div>
+          <button class="btn btn-default" type="submit" name="action" value="analyze">{{ _('Analyze') }}</button>
+        </div>
+        <div role="group" aria-label="{{ _('Manual search') }}" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="form-group">
+            <label for="cleanup-mode">{{ _('Search mode') }}</label>
+            <select class="form-control" id="cleanup-mode" name="mode">
+              <option value="contains"{% if scan.mode in ('auto', 'contains') %} selected{% endif %}>{{ _('Contains') }}</option>
+              <option value="exact"{% if scan.mode == 'exact' %} selected{% endif %}>{{ _('Exact (=)') }}</option>
+              <option value="like"{% if scan.mode == 'like' %} selected{% endif %}>{{ _('Pattern (LIKE)') }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="cleanup-query">{{ _('Search values') }}</label>
+            <textarea class="form-control" id="cleanup-query" name="query" rows="2" placeholder="{{ _('One value or pattern per line') }}">{{ scan.query }}</textarea>
+          </div>
+          <button class="btn btn-default" type="submit" name="action" value="search">{{ _('Search') }}</button>
+        </div>
+      </form>
+      <p><a class="btn btn-danger" href="{{ url_for('metadata_cleanup.index') }}">{{ _('Reset') }}</a></p>
+      <p>{{ _('Analyze finds spelling variants. Search finds metadata values directly. Contains and LIKE ignore case; Exact matches the full spelling. LIKE: %% matches any text, _ matches one character.') }}</p>
+      {% if scan.mode == 'auto' %}
+      <p>{{ _('Metadata values: %(values)s · Candidate groups: %(groups)s', values=scan.value_count, groups=scan.total_groups) }}</p>
+      {% else %}
+      <p>{{ _('Metadata values: %(values)s · Search matches: %(matches)s', values=scan.value_count, matches=scan.match_count) }}</p>
+      {% endif %}
+      <form id="cleanup-selected-batch" method="post" action="{{ url_for('metadata_cleanup.index') }}" class="form-inline{% if scan.mode != 'auto' %} hidden{% endif %}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, value in scan_args.items() if value is not none %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        <input type="hidden" name="page" value="{{ scan.page }}">
+        <input type="hidden" name="selections">
+        <button class="btn btn-default" type="submit" name="action" value="preview_selected" disabled>{{ _('Batch Merge Selected') }}</button>
+        <span>{{ _('Selected groups on this page:') }} <span id="cleanup-selected-count">0</span></span>
+      </form>
+      <form method="post" action="{{ url_for('metadata_cleanup.index') }}" class="form-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, value in scan_args.items() if value is not none %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        <button class="btn btn-default" type="submit" name="action" value="preview_rules"{% if not rules %} disabled{% endif %}>{{ _('Apply Saved Mappings') }}</button>
+        <span>{{ _('Saved mappings for %(field)s: %(count)s', field=_(scan.field|capitalize), count=rules|length) }}</span>
+      </form>
+      {# Keep review warnings visible; CaliBlur hides .alert toasts after 10 seconds. #}
+      {% if error %}<p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ error }}</strong></p>{% endif %}
+      {% if preview %}
+      <section id="merge-preview">
+        <h3>{{ _('Merge Preview') }}</h3>
+        <p>{{ _('Keep') }}: <strong>{{ preview.target.name }}</strong> · {{ _('Affected books') }}: {{ preview.changes|length }}</p>
+        <p>{{ _('Replace') }}: {{ preview.sources|map(attribute='name')|join(', ') }}</p>
+        <table class="table table-striped">
+          <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Before') }}</th><th>{{ _('After') }}</th></tr></thead>
+          <tbody>
+            {% for change in preview.changes %}
+            <tr>
+              <td><a href="{{ url_for('web.show_book', book_id=change.book_id) }}">{{ books[change.book_id] }}</a></td>
+              <td>{% for id in change.before %}{{ names[id] }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+              <td>{% for id in change.after %}{{ names[id] }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if proposal %}
+        {% if preview.field == "authors" %}<p>{{ _('Calibre updates author sorting and the corresponding book paths.') }}</p>{% endif %}
+        <form method="post" action="{{ url_for('metadata_cleanup.apply', **scan_args) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="record_id" value="{{ proposal.id }}">
+          <div class="checkbox">
+            <label><input type="checkbox" name="remember" value="1"> {{ _('Save Mappings for Incoming Metadata') }}</label>
+          </div>
+          {% if not proposal.plan.undoable %}
+          <p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ _('Calibre cannot recreate case-only duplicates. This merge cannot be undone.') }}</strong></p>
+          <button class="btn btn-warning" type="submit">{{ _('Confirm Merge Without Undo') }}</button>
+          {% else %}
+          <button class="btn btn-warning" type="submit">{{ _('Confirm Merge') }}</button>
+          {% endif %}
+        </form>
+        {% elif blocked %}
+        <p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ blocked }}</strong></p>
+        {% endif %}
+      </section>
+      {% endif %}
+      {% if batch %}
+      <section id="batch-preview">
+        <h3>{{ _('Merge Preview') if batch.single_merge else _('Batch Merge Preview') }}</h3>
+        <p>{{ _('Affected books') }}: {{ batch.books|length }} · {{ _('Canonical values') }}: {{ batch.groups|length }}</p>
+        <form method="post" action="{{ url_for('metadata_cleanup.apply', **scan_args) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="record_id" value="{{ proposal.id if proposal else '' }}">
+          <table class="table table-striped">
+            <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Before') }}</th><th>{{ _('After') }}</th>{% if not batch.single_merge %}<th>{{ _('Exclude') }}</th>{% endif %}</tr></thead>
+            <tbody>
+              {% for id, change in batch.books.items() %}
+              <tr>
+                <td><a href="{{ url_for('web.show_book', book_id=id|int) }}">{{ books[id|int] }}</a></td>
+                <td>{{ change.old_names|join(', ') }}</td>
+                <td>{{ change.new_names|join(', ') }}</td>
+                {% if not batch.single_merge %}<td><input type="checkbox" name="exclude" value="{{ id }}" aria-label="{{ _('Exclude') }}: {{ books[id|int] }}"></td>{% endif %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% if proposal %}
+          {% if batch.single_merge %}
+          {% if batch.field == "authors" %}<p>{{ _('Calibre updates author sorting and the corresponding book paths.') }}</p>{% endif %}
+          <div class="checkbox">
+            <label><input type="checkbox" name="remember" value="1"> {{ _('Save Mappings for Incoming Metadata') }}</label>
+          </div>
+          {% endif %}
+          {% if not batch.undoable %}
+          <p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ _('Some case-only duplicate merges cannot be undone. Other changes remain undoable.') }}</strong></p>
+          <button class="btn btn-warning" type="submit">{{ _('Confirm Merge Without Undo') if batch.single_merge else _('Confirm Batch Merge With Limited Undo') }}</button>
+          {% else %}
+          <button class="btn btn-warning" type="submit">{{ _('Confirm Merge') if batch.single_merge else _('Confirm Batch Merge') }}</button>
+          {% endif %}
+        {% endif %}
+        </form>
+      </section>
+      {% endif %}
+      {% if blocked and not preview %}<p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ blocked }}</strong></p>{% endif %}
+      {% if not scan.groups %}<p>{{ _('No spelling variants found.') if scan.mode == 'auto' else _('No matching metadata values.') }}</p>{% endif %}
+      {% if scan.mode != 'auto' and scan.match_count == 1 %}<p>{{ _('Select and edit the keep value to rename this entry.') }}</p>{% endif %}
+      {% set reason_titles = {
+        'case/whitespace': _('Case / Whitespace'),
+        'diacritics': _('Diacritics'),
+        'separators': _('Separators'),
+        'author order': _('Author Order'),
+        'combined variants': _('Combined Variants'),
+        'possible typo': _('Possible Typo'),
+        'manual search': _('Search Results')
+      } %}
+      {% for group in scan.groups %}
+      <section class="panel panel-default">
+        <div class="panel-heading">
+          <h4 class="panel-title">{% for reason in group.reasons %}{{ reason_titles.get(reason, reason|title) }}{% if not loop.last %}, {% endif %}{% endfor %}</h4>
+        </div>
+        {# CaliBlur styles panel bodies inside panel-collapse. #}
+        <div class="panel-collapse">
+          <div class="panel-body">
+            <form method="post" action="{{ url_for('metadata_cleanup.index') }}" data-cleanup-group>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% for key, value in scan_args.items() if value is not none %}
+              <input type="hidden" name="{{ key }}" value="{{ value }}">
+              {% endfor %}
+              <input type="hidden" name="page" value="{{ scan.page }}">
+              <table class="table table-striped">
+                <thead><tr><th>{{ _('Value') }}</th><th>{{ _('Books') }}</th><th>{{ _('Replace') }}</th><th>{{ _('Keep') }}</th></tr></thead>
+                <tbody>
+                {% for value in group.values %}
+                {% set display_name = value.name|replace('|', ',') if scan.mode != 'auto' and scan.field == 'authors' else value.name %}
+                <tr>
+                  <td>{{ display_name }}</td>
+                  <td>{{ value.books|length }}</td>
+                  <td><input type="checkbox" name="sources" value="{{ value.id }}" aria-label="{{ _('Replace') }}: {{ display_name }}"></td>
+                  <td><input type="radio" name="target" value="{{ value.id }}" data-name="{{ value.name|replace('|', ',') if scan.field == 'authors' else value.name }}" required aria-label="{{ _('Keep') }}: {{ display_name }}"></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+              <div class="form-inline">
+                <label>{{ _('Keep value') }} <input class="form-control" name="keep" disabled required></label>
+              </div>
+              <button type="submit" class="btn btn-default">{{ _('Merge Existing Metadata') }}</button>
+              <button type="submit" class="btn btn-default" formaction="{{ url_for('metadata_cleanup.edit_rules') }}" name="action" value="remember_group">{{ _('Save Mappings Only') }}</button>
+            </form>
+          </div>
+        </div>
+      </section>
+      {% endfor %}
+      {% if scan.pages > 1 %}
+      <nav aria-label="{{ _('Candidate pages') }}">
+        {% if scan.page > 1 %}<a class="btn btn-default" href="{{ url_for('metadata_cleanup.index', page=scan.page-1, **scan_args) }}">{{ _('Previous') }}</a>{% endif %}
+        <span>{{ scan.page }} / {{ scan.pages }}</span>
+        {% if scan.page < scan.pages %}<a class="btn btn-default" href="{{ url_for('metadata_cleanup.index', page=scan.page+1, **scan_args) }}">{{ _('Next') }}</a>{% endif %}
+      </nav>
+      {% endif %}
+    </div>
+  </div>
+  <div class="row">
+    <div class="col">
+      <h2>{{ _('Incoming metadata mappings') }} - {{ _(scan.field|capitalize) }}</h2>
+      <p>{{ _('Mappings match case, accents and spacing variants. Saved mappings apply to incoming metadata and can be previewed for existing books. Editing or removing a mapping does not change existing books. Undoing a merge does not remove its mappings.') }}</p>
+      {% for source, target in rules %}
+      <form method="post" action="{{ url_for('metadata_cleanup.edit_rules') }}" class="form-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, value in scan_args.items() if value is not none %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        <input type="hidden" name="old_source" value="{{ source }}">
+        <input type="hidden" name="old_target" value="{{ target }}">
+        <div class="form-group">
+          <label>{{ _('Replace') }} <input class="form-control" name="source" value="{{ source }}" required></label>
+        </div>
+        <div class="form-group">
+          <label>{{ _('With') }} <input class="form-control" name="target" value="{{ target }}" required></label>
+        </div>
+        <button class="btn btn-default" name="action" value="save">{{ _('Save') }}</button>
+        <button class="btn btn-default" name="action" value="remove">{{ _('Remove') }}</button>
+      </form>
+      {% endfor %}
+      <form method="post" action="{{ url_for('metadata_cleanup.edit_rules') }}" class="form-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, value in scan_args.items() if value is not none %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        <div class="form-group">
+          <label>{{ _('Replace') }} <input class="form-control" name="source" required></label>
+        </div>
+        <div class="form-group">
+          <label>{{ _('With') }} <input class="form-control" name="target" required></label>
+        </div>
+        <button class="btn btn-default" name="action" value="save">{{ _('Add mapping') }}</button>
+      </form>
+    </div>
+  </div>
+{% if history %}
+  <div class="row">
+    <div class="col">
+      <h2>{{ _('Merge history') }}</h2>
+      <table class="table table-striped">
+        <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Metadata field') }}</th><th>{{ _('Kept value') }}</th><th>{{ _('Affected books') }}</th><th>{{ _('Status') }}</th><th></th></tr></thead>
+        <tbody>
+        {% for record in history %}
+        <tr>
+          <td>{{ record.created[:19] }}</td>
+          <td>{{ record.plan.field }}</td>
+          <td>{% if record.plan.groups is defined %}{{ record.plan.groups|join(', ') }}{% else %}{{ record.plan.entities[record.plan.target|string].name }}{% endif %}</td>
+          <td>{{ record.plan.books|length }}</td>
+          <td>{{ record.state }}
+            {% if record.results is defined %}
+            <details>
+              <summary>{{ _('Book results') }}</summary>
+              <ul>
+              {% for id, result in record.results.items() %}
+                {% set change = record.plan.books[id] %}
+                <li>
+                  {% if books[id|int] is defined and record.plan.field == scan.field %}
+                  <a href="{{ url_for('web.show_book', book_id=id|int) }}">{{ books[id|int] }}</a>
+                  {% else %}{{ _('Book') }} {{ id }}{% endif %}: {{ result.state }}
+                  {% if result.reason %} - {{ result.reason }}{% endif %}
+                  {% if change.old_names is defined %}
+                  <div>{{ _('Before') }}: {{ change.old_names|join(', ') }} · {{ _('After (preview)') }}: {{ change.new_names|join(', ') }}</div>
+                  {% endif %}
+                  {% if result.actual is defined %}<div>{{ _('Actual') }}: {{ result.actual|join(', ') }}</div>{% endif %}
+                </li>
+              {% endfor %}
+              </ul>
+            </details>
+            {% endif %}
+          </td>
+          <td>
+            {% if record.state == 'applied' and record.get('undoable', record.plan.get('undoable', True)) %}
+            <form method="post" action="{{ url_for('metadata_cleanup.undo', **scan_args) }}" style="display:inline-block">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="record_id" value="{{ record.id }}">
+              <button class="btn btn-default" type="submit">{{ _('Undo') }}</button>
+            </form>
+            {% endif %}
+            {% if record.state in deletable_states %}
+            <form method="post" action="{{ url_for('metadata_cleanup.delete_history', **scan_args) }}" style="display:inline-block" data-cleanup-delete>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="record_id" value="{{ record.id }}">
+              <button class="btn btn-default btn-danger" type="button">{{ _('Delete') }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <form method="post" action="{{ url_for('metadata_cleanup.clear_history', **scan_args) }}" data-cleanup-delete="all">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-default btn-danger" type="button">{{ _('Clear History') }}</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+</div>
+{% endblock %}
+{% block modal %}
+{% if history %}{{ delete_confirm_modal() }}{% endif %}
+{% endblock %}
+{% block js %}
+<script>
+  (() => {
+    const groups = Array.from(document.querySelectorAll('form[data-cleanup-group]'));
+    const batchForm = document.getElementById('cleanup-selected-batch');
+
+    // Collect complete selections from this page, not from saved mappings.
+    function updateBatch() {
+      const selected = [];
+      groups.forEach((form, group) => {
+        const target = form.querySelector('input[name="target"]:checked');
+        const sources = Array.from(form.querySelectorAll('input[name="sources"]'))
+          .filter(source => source.checked && !source.disabled).map(source => source.value);
+        const keep = form.querySelector('input[name="keep"]').value;
+        if (target && keep.trim() && (sources.length || keep !== target.dataset.name)) {
+          selected.push({group, target: target.value, sources, keep});
+        }
+      });
+      batchForm.querySelector('input[name="selections"]').value = JSON.stringify(selected);
+      batchForm.querySelector('button[type="submit"]').disabled = selected.length < 2;
+      document.getElementById('cleanup-selected-count').textContent = selected.length;
+    }
+
+    groups.forEach(form => {
+      const sources = Array.from(form.querySelectorAll('input[name="sources"]'));
+      const buttons = form.querySelectorAll('button[type="submit"]');
+
+      const keep = form.querySelector('input[name="keep"]');
+      let previousTarget = null;
+
+      function updateSelection() {
+        const target = form.querySelector('input[name="target"]:checked');
+        // The kept value cannot also be replaced. All other values remain selectable.
+        sources.forEach(source => {
+          source.disabled = target !== null && source.value === target.value;
+          if (source.disabled) source.checked = false;
+        });
+        // A newly selected row supplies the default; typing only changes the final spelling.
+        if (target !== previousTarget) {
+          keep.value = target ? target.dataset.name : '';
+          previousTarget = target;
+        }
+        keep.disabled = target === null;
+        const valid = target !== null && keep.value.trim() &&
+          (sources.some(source => source.checked) || keep.value !== target.dataset.name);
+        buttons.forEach(button => { button.disabled = !valid; });
+      }
+
+      form.addEventListener('change', () => { updateSelection(); updateBatch(); });
+      keep.addEventListener('input', () => { updateSelection(); updateBatch(); });
+      window.addEventListener('pageshow', () => { updateSelection(); updateBatch(); });
+      updateSelection();
+    });
+    updateBatch();
+
+    // Reuse ACW's standard Delete/Cancel dialog for history housekeeping.
+    document.querySelectorAll('form[data-cleanup-delete]').forEach(form => {
+      form.querySelector('button[type="button"]').addEventListener('click', () => {
+        // Inherit the active theme's modal background and admin button spacing.
+        const clear = form.dataset.cleanupDelete === 'all';
+        const modal = document.getElementById('GeneralDeleteModal');
+        modal.querySelector('.modal-header').classList.remove('bg-danger');
+        modal.querySelector('#btnConfirmYes-GeneralDeleteModal').classList.add('btn-default');
+        confirmDialog('cleanup-delete', 'GeneralDeleteModal', form, confirmed => confirmed.submit(),
+          undefined, {
+            header: clear ? {{ _('Clear History')|tojson }} : {{ _('Delete history entry')|tojson }},
+            main: clear ? {{ _('Delete all completed, accessible history entries? Undo will no longer be available for them. Books and saved mappings are unchanged.')|tojson }} : {{ _('Delete this history entry? Undo will no longer be available for it. Books and saved mappings are unchanged.')|tojson }}
+          });
+      });
+    });
+  })();
+</script>
+{% endblock %}

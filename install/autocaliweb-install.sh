@@ -15,6 +15,7 @@ update_os
 
 msg_info "Installing dependencies"
 $STD apt install -y --no-install-recommends \
+    patch \
     python3-dev \
     sqlite3 \
     build-essential \
@@ -55,7 +56,24 @@ CALIBRE_VERSION=$(cat ~/.calibre)
 msg_ok "Installed Calibre"
 
 INSTALL_DIR="/opt/autocaliweb"
-fetch_and_deploy_codeberg_release "autocaliweb" "gelbphoenix/autocaliweb" "tarball" "latest" "/opt/autocaliweb"
+ACW_RELEASE="v0.12.13"
+requested="${var_appversion:-${APPLICATION_VERSION:-}}"
+if [[ -n "$requested" && "${requested#v}" != "${ACW_RELEASE#v}" ]]; then
+  msg_error "Only AutoCaliWeb $ACW_RELEASE has an approved metadata patch"
+  exit 1
+fi
+fetch_and_deploy_codeberg_release "autocaliweb" "gelbphoenix/autocaliweb" "tarball" "$ACW_RELEASE" "$INSTALL_DIR"
+if [[ $(<~/.autocaliweb) != "${ACW_RELEASE#v}" ]]; then
+  msg_error "Unexpected AutoCaliWeb release"
+  exit 1
+fi
+# Patch the native source before the first service start.
+echo "$ACW_RELEASE" >"$INSTALL_DIR/ACW_RELEASE"
+if ! installer="$(_cs_curl_retry "${COMMUNITY_SCRIPTS_URL%/}/misc/autocaliweb/install.sh")" || [[ -z "$installer" ]]; then
+  msg_error "Could not load the AutoCaliWeb metadata installer"
+  exit 1
+fi
+bash -c "$installer" autocaliweb apply --offline || exit 1
 setup_uv $INSTALL_DIR
 
 msg_info "Configuring Autocaliweb"
@@ -73,7 +91,6 @@ mkdir -p "$INSTALL_DIR"/{metadata_change_logs,metadata_temp}
 mkdir -p {"$CALIBRE_LIB_DIR","$INGEST_DIR"}
 echo "$CALIBRE_VERSION" >"$INSTALL_DIR"/CALIBRE_RELEASE
 echo "${KEPUB_VERSION#v}" >"$INSTALL_DIR"/KEPUBIFY_RELEASE
-sed 's/^/v/' ~/.autocaliweb >"$INSTALL_DIR"/ACW_RELEASE
 
 cd "$INSTALL_DIR"
 $STD uv venv --clear "$VIRTUAL_ENV"
@@ -110,8 +127,8 @@ msg_info "Initializing databases"
 KEPUBIFY_PATH=$(command -v kepubify 2>/dev/null || echo "/usr/bin/kepubify")
 EBOOK_CONVERT_PATH=$(command -v ebook-convert 2>/dev/null || echo "/usr/bin/ebook-convert")
 CALIBRE_BIN_DIR=$(dirname "$EBOOK_CONVERT_PATH")
-curl -fsSL https://codeberg.org/gelbphoenix/autocaliweb/raw/branch/main/library/metadata.db -o "$CALIBRE_LIB_DIR"/metadata.db
-curl -fsSL https://codeberg.org/gelbphoenix/autocaliweb/raw/branch/main/library/app.db -o "$CONFIG_DIR"/app.db
+curl -fsSL "https://codeberg.org/gelbphoenix/autocaliweb/raw/tag/$ACW_RELEASE/library/metadata.db" -o "$CALIBRE_LIB_DIR"/metadata.db
+curl -fsSL "https://codeberg.org/gelbphoenix/autocaliweb/raw/tag/$ACW_RELEASE/library/app.db" -o "$CONFIG_DIR"/app.db
 sqlite3 "$CONFIG_DIR/app.db" <<EOS
 UPDATE settings SET
     config_kepubifypath='$KEPUBIFY_PATH',

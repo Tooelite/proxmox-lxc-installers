@@ -1,0 +1,312 @@
+import difflib
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import os
+import shutil
+
+from install import manage, manage_services, patch_state, require_lxc, service_state
+
+
+def sha(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name)
+        self.root = base / "acw"
+        self.project = base / "project"
+        self.module = self.project / "metadata_tools"
+        self.module.mkdir(parents=True)
+        (self.module / "__init__.py").write_text("# module\n")
+        (self.root / "cps").mkdir(parents=True)
+        self.name = "cps/main.py"
+        self.original = "before\n"
+        self.changed = "after\n"
+        (self.root / self.name).write_text(self.original)
+        (self.root / "cps/untouched.py").write_text("unchanged\n")
+        (self.project / "change.patch").write_text("".join(difflib.unified_diff(
+            self.original.splitlines(True), self.changed.splitlines(True),
+            fromfile="a/" + self.name, tofile="b/" + self.name)))
+        self.pin = {"patch": "change.patch", "files": {
+            self.name: {"before_sha256": sha(self.original), "after_sha256": sha(self.changed)},
+            "cps/untouched.py": {"before_sha256": sha("unchanged\n"),
+                                 "after_sha256": sha("unchanged\n")}}}
+        self.installed = self.root / "cps/metadata_cleanup"
+
+    def run_action(self, action):
+        return manage(self.root, action, self.pin, self.module, self.project)
+
+    def state(self):
+        return patch_state(self.root, self.pin, self.module)
+
+    def test_idempotent(self):
+        self.assertEqual(self.state(), "unpatched")
+        self.assertEqual(self.run_action("apply"), "applied")
+        self.assertEqual(self.state(), "patched")
+        self.assertEqual(self.run_action("apply"), "unchanged")
+        self.assertEqual(self.run_action("revert"), "reverted")
+        self.assertEqual(self.run_action("revert"), "unchanged")
+
+    def test_reapply_after_core_overwrite_with_module_leftover(self):
+        self.run_action("apply")
+        (self.root / self.name).write_text(self.original)
+        self.assertEqual(self.state(), "reapply")
+        self.assertEqual(self.run_action("apply"), "applied")
+        self.assertEqual(self.state(), "patched")
+        (self.root / self.name).write_text(self.original)
+        self.assertEqual(self.run_action("revert"), "removed leftover module")
+        self.assertEqual(self.state(), "unpatched")
+
+    def test_reapply_after_clean_overwrite(self):
+        self.run_action("apply")
+        (self.root / self.name).write_text(self.original)
+        shutil.rmtree(self.installed)
+        self.assertEqual(self.state(), "unpatched")
+        self.run_action("apply")
+        self.assertEqual(self.state(), "patched")
+
+    def test_mixed_and_unknown_core_state(self):
+        (self.root / self.name).write_text(self.changed)
+        self.assertEqual(self.state(), "inconsistent")
+        (self.root / self.name).write_text("unknown")
+        self.assertEqual(self.state(), "unsupported")
+
+    def test_require_lxc(self):
+        from types import SimpleNamespace
+        for detected, code in [("lxc", 0), ("lxc-libvirt", 0)]:
+            with patch("install.subprocess.run", return_value=SimpleNamespace(stdout=detected, returncode=code)):
+                require_lxc()
+        for detected, code in [("docker", 0), ("none", 1), ("kvm", 1)]:
+            with patch("install.subprocess.run", return_value=SimpleNamespace(stdout=detected, returncode=code)), self.assertRaises(ValueError):
+                require_lxc()
+
+    def test_service_lifecycle_and_idempotency(self):
+        units = ["acw.service", "worker.service", "inactive.service"]
+        states = {unit: "active" for unit in units[:2]}
+        states[units[2]] = "inactive"
+        calls = []
+        def command(action, selected):
+            calls.append((action, selected))
+            for unit in selected:
+                states[unit] = "active" if action == "start" else "inactive"
+        with patch("install.service_state", side_effect=states.__getitem__), \
+                patch("install.service_command", side_effect=command):
+            self.assertEqual(manage_services(self.root, "apply", self.pin, units,
+                                             self.module, self.project), "applied")
+            self.assertEqual(manage_services(self.root, "apply", self.pin, units,
+                                             self.module, self.project), "unchanged")
+        self.assertEqual(calls, [("stop", tuple(units[:2])), ("start", tuple(units[:2]))])
+        self.assertEqual(states[units[2]], "inactive")
+
+    def test_unstable_service_reports_actual_state(self):
+        from types import SimpleNamespace
+        with patch("install.subprocess.run", return_value=SimpleNamespace(
+                stdout="LoadState=loaded\nActiveState=activating\n")):
+            with self.assertRaisesRegex(ValueError, "LoadState=loaded, ActiveState=activating"):
+                service_state("autocaliweb.service")
+
+    def test_service_restored_on_safe_failure(self):
+        with patch("install.service_state", side_effect=["active", "inactive"]), \
+                patch("install.service_command") as call, \
+                patch("install.manage", side_effect=OSError("patch failed")):
+            with self.assertRaises(OSError):
+                manage_services(self.root, "apply", self.pin, ["acw.service"],
+                                self.module, self.project)
+            self.assertEqual([x.args for x in call.call_args_list],
+                             [("stop", ("acw.service",)), ("start", ("acw.service",))])
+
+    def test_service_untouched_on_unsupported_version(self):
+        (self.root / self.name).write_text("different")
+        with patch("install.service_command") as call, \
+                patch("install.service_state") as state:
+            with self.assertRaises(ValueError):
+                manage_services(self.root, "apply", self.pin, ["acw.service"],
+                                self.module, self.project)
+            call.assert_not_called()
+            state.assert_not_called()
+
+    def test_roundtrip(self):
+        self.run_action("apply")
+        self.assertEqual((self.root / self.name).read_text(), self.changed)
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# module\n")
+        self.run_action("revert")
+        self.assertEqual((self.root / self.name).read_text(), self.original)
+        self.assertFalse(self.installed.exists())
+
+    def test_version_mismatch_and_modified_install(self):
+        (self.root / "cps/untouched.py").write_text("different\n")
+        with self.assertRaises(ValueError):
+            self.run_action("apply")
+        self.assertFalse(self.installed.exists())
+        (self.root / "cps/untouched.py").write_text("unchanged\n")
+        self.run_action("apply")
+        (self.installed / "__init__.py").write_text("modified\n")
+        with self.assertRaises(ValueError):
+            self.run_action("revert")
+        self.assertEqual((self.root / self.name).read_text(), self.changed)
+
+    def test_failed_replace_restores_module_state(self):
+        original_replace = os.replace
+        def fail_on_core(src, dst):
+            if Path(dst) == self.root / self.name:
+                raise OSError("simulated failure")
+            return original_replace(src, dst)
+        with patch("install.os.replace", side_effect=fail_on_core), self.assertRaises(OSError):
+            self.run_action("apply")
+        self.assertFalse(self.installed.exists())
+        self.assertEqual((self.root / self.name).read_text(), self.original)
+
+    def test_refresh_known_leftover_after_core_update(self):
+        self.run_action("apply")
+        previous = self.project / "previous"
+        shutil.copytree(self.module, previous)
+        (self.module / "__init__.py").write_text("# new module\n")
+        self.assertEqual(patch_state(self.root, self.pin, self.module, previous), "update")
+        (self.root / self.name).write_text(self.original)
+        self.assertEqual(self.state(), "inconsistent")
+        self.assertEqual(patch_state(self.root, self.pin, self.module, previous), "reapply")
+        self.assertEqual(manage(self.root, "apply", self.pin, self.module, self.project, previous), "applied")
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# new module\n")
+        self.assertEqual(self.run_action("revert"), "reverted")
+
+    def test_update_patched_core_without_repatching_or_intermediate_restart(self):
+        self.run_action("apply")
+        previous = self.project / "previous"
+        shutil.copytree(self.module, previous)
+        (self.module / "__init__.py").write_text("# new module\n")
+        core = self.root / self.name
+        before = core.stat()
+        with patch("install.service_state", side_effect=["active", "inactive"]), \
+                patch("install.service_command") as service, \
+                patch("install.subprocess.run") as run:
+            self.assertEqual(manage_services(self.root, "apply", self.pin, ["acw.service"],
+                                             self.module, self.project, previous), "updated")
+        run.assert_not_called()
+        self.assertEqual([call.args for call in service.call_args_list],
+                         [("stop", ("acw.service",)), ("start", ("acw.service",))])
+        self.assertEqual(core.stat().st_ino, before.st_ino)
+        self.assertEqual(core.read_text(), self.changed)
+        self.assertEqual(self.state(), "patched")
+        self.assertEqual(self.run_action("revert"), "reverted")
+
+    def test_update_rejects_modified_installed_module(self):
+        self.run_action("apply")
+        previous = self.project / "previous"
+        shutil.copytree(self.module, previous)
+        (self.module / "__init__.py").write_text("# new module\n")
+        (self.installed / "__init__.py").write_text("# local edit\n")
+        with self.assertRaises(ValueError):
+            manage(self.root, "apply", self.pin, self.module, self.project, previous)
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# local edit\n")
+        self.assertEqual((self.root / self.name).read_text(), self.changed)
+
+    def test_failed_update_restores_previous_module(self):
+        self.run_action("apply")
+        previous = self.project / "previous"
+        shutil.copytree(self.module, previous)
+        (self.module / "__init__.py").write_text("# new module\n")
+        original_replace = os.replace
+        def fail_on_module(src, dst):
+            if Path(dst) == self.installed and Path(src).name == "module":
+                raise OSError("simulated failure")
+            return original_replace(src, dst)
+        with patch("install.os.replace", side_effect=fail_on_module), self.assertRaises(OSError):
+            manage(self.root, "apply", self.pin, self.module, self.project, previous)
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# module\n")
+        self.assertEqual((self.root / self.name).read_text(), self.changed)
+
+    def test_reject_modified_leftover_even_with_previous_checkout(self):
+        self.run_action("apply")
+        previous = self.project / "previous"
+        shutil.copytree(self.module, previous)
+        (self.root / self.name).write_text(self.original)
+        (self.installed / "__init__.py").write_text("# local changes\n")
+        (self.module / "__init__.py").write_text("# new module\n")
+        with self.assertRaises(ValueError):
+            manage(self.root, "apply", self.pin, self.module, self.project, previous)
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# local changes\n")
+
+    def test_failed_refresh_restores_known_leftover(self):
+        self.run_action("apply")
+        previous = self.project / "previous"
+        shutil.copytree(self.module, previous)
+        (self.root / self.name).write_text(self.original)
+        (self.module / "__init__.py").write_text("# new module\n")
+        original_replace = os.replace
+        def fail_on_core(src, dst):
+            if Path(dst) == self.root / self.name:
+                raise OSError("simulated failure")
+            return original_replace(src, dst)
+        with patch("install.os.replace", side_effect=fail_on_core), self.assertRaises(OSError):
+            manage(self.root, "apply", self.pin, self.module, self.project, previous)
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# module\n")
+        self.assertEqual((self.root / self.name).read_text(), self.original)
+
+    def prepare_core_repatch(self):
+        self.run_action("apply")
+        previous_project = self.project / "previous"
+        previous = previous_project / "metadata_cleanup"
+        shutil.copytree(self.module, previous)
+        release = "v0.12.13"
+        (self.root / "ACW_RELEASE").write_text(release)
+        catalog = previous_project / "patches/autocaliweb/0.12.13"
+        catalog.mkdir(parents=True)
+        shutil.copy2(self.project / "change.patch", catalog / "patch.diff")
+        old_pin = dict(self.pin, supported_release=release)
+        (catalog / "upstream.lock.json").write_text(json.dumps(old_pin))
+        self.changed = "new core\n"
+        self.pin["files"][self.name]["after_sha256"] = sha(self.changed)
+        (self.project / "change.patch").write_text("".join(difflib.unified_diff(
+            self.original.splitlines(True), self.changed.splitlines(True),
+            fromfile="a/" + self.name, tofile="b/" + self.name)))
+        (self.module / "__init__.py").write_text("# new module\n")
+        return previous
+
+    def test_exact_previous_core_patch_upgrades_in_place(self):
+        previous = self.prepare_core_repatch()
+        self.assertEqual(patch_state(self.root, self.pin, self.module, previous), "repatch")
+        with patch("install.service_state", side_effect=["active", "inactive"]), \
+                patch("install.service_command") as service:
+            self.assertEqual(manage_services(self.root, "apply", self.pin, ["acw.service"],
+                                             self.module, self.project, previous), "updated")
+        self.assertEqual([call.args for call in service.call_args_list],
+                         [("stop", ("acw.service",)), ("start", ("acw.service",))])
+        self.assertEqual(self.state(), "patched")
+        self.assertEqual(self.run_action("revert"), "reverted")
+        self.assertEqual(self.state(), "unpatched")
+
+    def test_core_repatch_rejects_modified_previous_checkout(self):
+        previous = self.prepare_core_repatch()
+        (self.installed / "__init__.py").write_text("# local edit\n")
+        self.assertNotEqual(patch_state(self.root, self.pin, self.module, previous), "repatch")
+        with self.assertRaises(ValueError):
+            manage(self.root, "apply", self.pin, self.module, self.project, previous)
+        self.assertEqual((self.root / self.name).read_text(), "after\n")
+
+    def test_core_repatch_rejects_wrong_reverse_patch(self):
+        previous = self.prepare_core_repatch()
+        (previous.parent / "patches/autocaliweb/0.12.13/patch.diff").write_text("invalid")
+        with self.assertRaises((ValueError, __import__("subprocess").CalledProcessError)):
+            manage(self.root, "apply", self.pin, self.module, self.project, previous)
+        self.assertEqual((self.root / self.name).read_text(), "after\n")
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# module\n")
+
+    def test_core_repatch_rolls_back_on_failed_replace(self):
+        previous = self.prepare_core_repatch()
+        replace = os.replace
+        def fail_core(src, dst):
+            if Path(dst) == self.root / self.name:
+                raise OSError("simulated failure")
+            return replace(src, dst)
+        with patch("install.os.replace", side_effect=fail_core), self.assertRaises(OSError):
+            manage(self.root, "apply", self.pin, self.module, self.project, previous)
+        self.assertEqual(patch_state(self.root, self.pin, self.module, previous), "repatch")
+        self.assertEqual((self.root / self.name).read_text(), "after\n")
+        self.assertEqual((self.installed / "__init__.py").read_text(), "# module\n")

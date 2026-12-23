@@ -1,0 +1,115 @@
+--- a/cps/main.py
++++ b/cps/main.py
+@@ -45,6 +45,8 @@
+     from .remotelogin import remotelogin
+     from .kosync import kosync
+     from .duplicates import duplicates
++    from .metadata_cleanup.routes import metadata_cleanup
++    from .metadata_cleanup.mass_assign_series.routes import mass_assign_series
+     from .basic import basic
+     try:
+         from .kobo import kobo, get_kobo_activated
+@@ -91,6 +93,8 @@
+     app.register_blueprint(editbook)
+     app.register_blueprint(kosync)
+     app.register_blueprint(duplicates)
++    app.register_blueprint(metadata_cleanup)
++    app.register_blueprint(mass_assign_series)
+     if kobo_available:
+         app.register_blueprint(kobo)
+         app.register_blueprint(kobo_auth)
+--- a/cps/templates/admin.html
++++ b/cps/templates/admin.html
+@@ -235,6 +235,8 @@
+           </div>
+           {% endif %}
+         </div>
++        <a class="btn btn-default" href="{{url_for('metadata_cleanup.index')}}">{{_('Metadata Cleanup')}}</a>
++        <a class="btn btn-default" href="{{url_for('mass_assign_series.index')}}">{{_('Mass Assign Series')}}</a>
+         <a
+           class="btn btn-default"
+           id="db_config"
+--- a/scripts/ingest_processor.py
++++ b/scripts/ingest_processor.py
+@@ -396,6 +396,7 @@
+ 
+ 
+     def add_book_to_library(self, book_path:str, text: bool=True, format: str="text") -> None:
++        self.added_book_id = None
+         if text and self.target_format == "epub" and self.is_kindle_epub_fixer and book_path.endswith('.epub'):
+             self.run_kindle_epub_fixer(book_path, dest=self.tmp_conversion_dir)
+             fixed_epub_path = Path(self.tmp_conversion_dir) / os.path.basename(book_path)
+@@ -483,6 +484,14 @@
+             gdrive_sync_if_enabled()
+ 
+             self.fetch_metadata_if_enabled(import_path.stem)
++
++            if self.added_book_id:
++                try:
++                    from cps.metadata_cleanup.merge import apply_ingest_rules
++                    apply_ingest_rules(self.added_book_id, config, ub, cli_param.settings_path,
++                                       self.library_dir, self.calibre_env)
++                except Exception as e:
++                    print(f"[metadata-cleanup] Could not apply ingest mappings: {e}", flush=True)
+ 
+             self.trigger_auto_send_if_enabled(import_path.stem, book_path)
+         except subprocess.CalledProcessError as e:
+--- a/cps/editbooks.py
++++ b/cps/editbooks.py
+@@ -806,7 +806,7 @@
+     return result
+ 
+ 
+-def prepare_authors(authr, calibre_path, gdrive=False):
++def prepare_authors(authr, calibre_path, gdrive=False, existing=()):
+     if gdrive:
+         calibre_path = ""
+     # handle authors
+@@ -815,6 +815,10 @@
+     input_authors = list(map(lambda it: it.strip().replace(',', '|'), input_authors))
+     # Remove duplicates in authors list
+     input_authors = helper.uniq(input_authors)
++    from .metadata_cleanup.acw import map_incoming
++    input_authors = [name.replace(",", "|") for name in map_incoming(
++        "authors", [name.replace("|", ",") for name in input_authors],
++        [name.replace("|", ",") for name in existing])]
+ 
+     # we have all author names now
+     if input_authors == ['']:
+@@ -1208,6 +1212,8 @@
+         input_tags = list(map(lambda it: strip_whitespaces(it), input_tags))
+         # Remove duplicates
+         input_tags = helper.uniq(input_tags)
++        from .metadata_cleanup.acw import map_incoming
++        input_tags = map_incoming("tags", input_tags, [tag.name for tag in book.tags])
+         return modify_database_object(input_tags, book.tags, db.Tags, calibre_db.session, 'tags')
+     return False
+ 
+@@ -1215,6 +1221,8 @@
+     if series is not None:
+         input_series = [strip_whitespaces(series)]
+         input_series = [x for x in input_series if x != '']
++        from .metadata_cleanup.acw import map_incoming
++        input_series = map_incoming("series", input_series, [series.name for series in book.series])
+         return modify_database_object(input_series, book.series, db.Series, calibre_db.session, 'series')
+     return False
+ 
+@@ -1283,6 +1291,8 @@
+         changed = False
+         if publishers:
+             publisher = strip_whitespaces(publishers)
++            from .metadata_cleanup.acw import map_incoming
++            publisher = map_incoming("publishers", [publisher], [p.name for p in book.publishers])[0]
+             if len(book.publishers) == 0 or (len(book.publishers) > 0 and publisher != book.publishers[0].name):
+                 changed |= modify_database_object([publisher], book.publishers, db.Publishers, calibre_db.session,
+                                                   'publisher')
+@@ -1564,7 +1574,8 @@
+ 
+ def handle_author_on_edit(book, author_name, update_stored=True):
+     change = False
+-    input_authors = prepare_authors(author_name, config.get_book_path(), config.config_use_google_drive)
++    input_authors = prepare_authors(author_name, config.get_book_path(), config.config_use_google_drive,
++                                   [author.name for author in book.authors])
+ 
+     # Search for each author if author is in database, if not, author name and sorted author name is generated new
+     # everything then is assembled for sorted author field in database
