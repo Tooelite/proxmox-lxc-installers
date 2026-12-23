@@ -1,31 +1,34 @@
 --- a/cps/main.py
 +++ b/cps/main.py
-@@ -45,6 +45,8 @@
+@@ -45,6 +45,9 @@
      from .remotelogin import remotelogin
      from .kosync import kosync
      from .duplicates import duplicates
 +    from .metadata_cleanup.routes import metadata_cleanup
 +    from .metadata_cleanup.mass_assign_series.routes import mass_assign_series
++    from .metadata_cleanup.guess_series_numbers.routes import guess_series_numbers
      from .basic import basic
      try:
          from .kobo import kobo, get_kobo_activated
-@@ -91,6 +93,8 @@
+@@ -91,6 +94,9 @@
      app.register_blueprint(editbook)
      app.register_blueprint(kosync)
      app.register_blueprint(duplicates)
 +    app.register_blueprint(metadata_cleanup)
 +    app.register_blueprint(mass_assign_series)
++    app.register_blueprint(guess_series_numbers)
      if kobo_available:
          app.register_blueprint(kobo)
          app.register_blueprint(kobo_auth)
 --- a/cps/templates/admin.html
 +++ b/cps/templates/admin.html
-@@ -235,6 +235,8 @@
+@@ -235,6 +235,9 @@
            </div>
            {% endif %}
          </div>
 +        <a class="btn btn-default" href="{{url_for('metadata_cleanup.index')}}">{{_('Metadata Cleanup')}}</a>
 +        <a class="btn btn-default" href="{{url_for('mass_assign_series.index')}}">{{_('Mass Assign Series')}}</a>
++        <a class="btn btn-default" href="{{url_for('guess_series_numbers.index')}}">{{_('Guess Series Numbers')}}</a>
          <a
            class="btn btn-default"
            id="db_config"
