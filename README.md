@@ -8,14 +8,21 @@ Native Proxmox VE installers based on [Community Scripts](https://github.com/com
 [![OS: Debian 13](.github/assets/badges/os-debian.svg)](https://www.debian.org/releases/trixie/)
 [![Core: Pinned](.github/assets/badges/core-pinned.svg)](#community-scripts-core-maintenance)
 
+## Immich
+
 ![A home server beside a photo gallery featuring the Danish coast, Nyhavn and the beach huts of Løkken](.github/assets/immich-lxc-banner.webp)
 
-| Installer | Documentation |
-| --- | --- |
-| AutoCaliWeb - Metadata Cleanup and Mass Assign Series | [AutoCaliWeb](docs/autocaliweb/README.md) |
-| Immich - asset protection and optional read-only SSHFS (RC1) | [Immich](docs/immich/README.md) |
-| Immich Tools - standalone Immich Power Tools (RC1) | [Immich Tools](docs/immich-tools/README.md) |
-| Immich ReverseGeo - standalone reverse geocoding for Immich (RC2) | [Immich ReverseGeo](docs/immich-reversegeo/README.md) |
+| Installer | Description | Documentation |
+| --- | --- | --- |
+| Immich | Asset protection and optional read-only SSHFS | [RC1](docs/immich/README.md) |
+| Immich Tools | Standalone Immich Power Tools | [RC1](docs/immich-tools/README.md) |
+| Immich ReverseGeo | Standalone reverse geocoding for Immich | [RC2](docs/immich-reversegeo/README.md) |
+
+## AutoCaliWeb
+
+| Installer | Description | Documentation |
+| --- | --- | --- |
+| AutoCaliWeb | Metadata Cleanup and Mass Assign Series | [Guide](docs/autocaliweb/README.md) |
 
 The AutoCaliWeb metadata tools and their patches use [GPL-3.0-or-later](misc/autocaliweb/LICENSE).
 
