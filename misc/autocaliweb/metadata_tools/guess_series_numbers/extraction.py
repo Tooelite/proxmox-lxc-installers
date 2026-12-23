@@ -71,95 +71,185 @@ class Correct:
 @dataclass(frozen=True)
 class GuessResult:
     """Everything one rule run produced for the preview."""
-    proposals: tuple_Proposal, ...]
-    review: tuple_Review, ...]
+    proposals: tuple[Proposal, ...]
+    review: tuple[Review, ...]
     correct: tuple[Correct, ...]
     without_series: tuple[int, ...]
 
 
 def normalize_title(title):
-    """Normalize Unicode and surrounding spaces before any rule runs."""�Y���\�[��[��J]K��N���Z\�H�[YQ\��܊�����]H]\��H^�B��]\��[�X��Y]K��ܛX[^�J���ȋ]JK���\
+    """Normalize Unicode and surrounding spaces before any rule runs."""
+    return unicodedata.normalize("NFC", str(title)).strip()
 
-B���Y�\��Wؘ[�
-�]�N�����\���]�]HY�]�[��H�[��[X�\��XY[���\���\�HY[�ˈ����Y���\�[��[��J�]���H܈���]˚\�\��ZJ
-H܈���]˚\�X�[X[
 
-N���Z\�H�[YQ\��܊��\�Y\��[X�\�\���HZ[��[X�\��B���\YH�]˛��\
-��B�Y�����\Y���Z\�H�[YQ\��܊��\�Y\��[X�\�\��\�ȊB��]\��[�
-��\YL
-K[��]�HH[���\Y
-B�����\���Y�\��H�[N�[�H�[X�\��Z[��\\�]ܜ�]H�\�H[����RSS��ӕSP�T�H�K���\[J�����Y�^����V��H�^�K�J�Y�]ϗ
-�I�B���Y��Z[[��۝[X�\�]JN�����X]�[�H�[X�\�]H[�وH]K�Z[��\\�]ܜˈ����X]�H�RSS��ӕSP�T��X]�
-�ܛX[^�W�]J]JJB�Y�X]�\��ۙN���]\���ۙB��N���[YKY[��H\��Wؘ[�
-X]��ܛ�\
-�Y�]ȊJB�^�\�[YQ\��܎���]\���ۙB��]\��X]�
-��Z[[��۝[X�\��X]��ܛ�\
-��Y�^�K�[YKY[��B����ST�H
-��[J��Z[[��۝[X�\����[X�\�Y�\��\\�]ܜ�]H[�وH]H��L�ӑ�QS��W�Q�
-K�B��V�P�Ԕ�Hȝ�Z[[��۝[X�\����Z[[��۝[X�\�B���Y��[W�Y�
-N������Y�\��Hܙ\��܈H�ܛH���ۋ������]\��\J�[K�Y�܈�[H[��ܝY
-�ST��^O[[X�H�[N��[K��[ܚ]JJB���Y��]ܝ[J�[W�Y
-N������[Y]HH�ܛH�[X�[ۈY�Z[��H�Y�\��K������܈�[H[��ST΂�Y��[K�YOH�[W�Y���]\���[B��Z\�H�[YQ\��܊�[��\ܝY�[X�\�[���[H�B���Y����[YWۛ�\��[X�\�YY[X�\��N�����\�ܚX�H]X[]H]�X][ۜ��[\H��\��Y\H�\�H�ۙ�Y[��K�������\�H�B�Y�[��[X�\�Y
-H[�Y[X�\��N����\˘\[�
-���[]\�����H��[YH�B��[Y\�H�ܝY
-X]���[YH�܈X]�[��[X�\�Y��[Y\�
-JB�Y��[Y\�OH\�
-�[��J�[Y\��K�[Y\��H
-�[��[Y\�JJN����\˘\[�
-��[X�\�[��\��\ȊB����\\�HH�[Y�]�Y��ۛHHXY[���\��ΈKL[���L[���\H�YHY�]�[��[ۙ��H�[YH�[X�\�[����[YK���Y�H�X]��Y[��
-�[���X]���[YJJH�܈X]�[��[X�\�Y��[Y\�
-_B�Y�[��Y�H�N����\˘\[�
-��[X�\��YY��\�ȊB��]\��\J��\�B���Y���Y\���ܛ�\
-�[YKY[X�\��^�X�܋����[��]�Y]��ܜ�X�
-N�����X\��ۙH�\�Y\����[YH[��\��Y�H]�\�HY[X�\�وHܛ�\������W�YH؛��˚Y������܈����[�Y[X�\��B�X]�\�H�B��܈����[�Y[X�\�΂�X]�H^�X�܊���˝]JB�Y�X]�\��ۙN���]�Y]˘\[�
-�]�Y]����˚Y�[YK��[H��[����[X�\�[�H]H�JB�[�N��X]�\�؛��˚YHHX]��Y�[�X]�\�HRS����SPW�PU�T΂��H�[��HX]�\��]�\�H��[XN���[��\��Y\��Yۈ]��ۋ���܈�����Y[��ܝY
-X]�\�N���]�Y]˘\[�
-�]�Y]������Y�[YK����]�]\��ۙ�\�HH�[X�\�[����[YH�JB��]\����Y�^��\�H��[�\�X]���Y�^�܈X]�[�X]�\˝�[Y\�
-JK�[�����[[ۊJV�B�Y���\�PR�ԒUWԐUS�
-�[�X]�\�N���܈�����Y[��ܝY
-X]�\�N���]�Y]˘\[�
-�]�Y]������Y�[YK�]\��\�H����[[ۈ�[X�\�[����[YH�JB��]\����[X�\�YH؛����Y�X]��܈�����YX]�[�X]�\˚][\�
-HY�X]���Y�^OH�Y�^B��܈�����Y[��ܝY
-X]�\�N��Y������Y��[��[X�\�Y���]�Y]˘\[�
-�]�Y]������Y�[YK�]H�\�������H�\�Y\���[YH�JB���[�YH��[�\�X]���[YH�܈X]�[��[X�\�Y��[Y\�
-JB��܈�����YX]�[��ܝY
-�[X�\�Y�][\�
-JN��Y���[�Y�X]���[YWH�N���]�Y]˘\[�
-�]�Y]������Y�[YK��[X�\�\X\��[ܙH[�ۘ�H�JB��[X�\�YH؛����Y�X]��܈�����YX]�[��[X�\�Y�][\�
-HY���[�Y�X]���[YWHOH_B�Y����[X�\�Y���]\�����\�H���[YWۛ�\��[X�\�YY[X�\��B��ܙYH��[�\��W�Y؛����YK��\�Y\��[�^�܈�����Y[��[X�\�Y
-B��Z[�[�H�ܙY�[�����[[ۊJV�V�B��܈�����YX]�[��ܝY
-�[X�\�Y�][\�
-JN������H�W�Y؛����YB��]��[�^H��]
-X]���[YJB�Y����˜�\�Y\��[�^OH�]��[�^���ܜ�X��\[�
-�ܜ�X�
-�����Y�[YK���˜�\�Y\��[�^
-JB�[Y�[��ܙY
-HOHN���ۙ�Y[��HH�ӑ�QS��W�Q�Y�����\�[�H�ӑ�QS��W�QQUSB�����[˘\[�
-����[
-�����Y�[YK���˜�\�Y\��[�^�]��[�^�X]���[K�ۙ�Y[��K��\�JB�[Y����˜�\�Y\��[�^OH�Z[�[�������[˘\[�
-����[
-�����Y�[YK���˜�\�Y\��[�^�]��[�^X]���[K��ӑ�QS��W�QQUSK�
+def parse_band(raw):
+    """Parse one trailing digit group as decimal; leading zeros are padding.
 
-���\���ܙY[�^\�Y��\��][�H�\�Y\ȊJJB�[�N���]�Y]˘\[�
-�]�Y]������Y�[YK��ܙY[�^Y��\�����HH�Y\��Y�[X�\��JB���Y��Y\��������[W�YH��Z[[��۝[X�\��N������[�ۙH�Y�\��H�[Hݙ\�H�����ܛ�\Y�HZ\�^\�[���\�Y\ˈ�����]ܝ[J�[W�Y
-B�^�X�܈HV�P�Ԕ�ܝ[W�YB�����[��]�Y]��ܜ�X��]�]��\�Y\�ܛ�\�H�K�K�K�K�B��܈����[�����΂�Y������˜�\�Y\΂��H�\�Y\�[�^�]�]H�\�Y\�\�YX[�[��\����\���]�\��Y\�˂��]�]��\�Y\˘\[�
-���˚Y
-B�[Y�[����˜�\�Y\�H�N���]�Y]˘\[�
-�]�Y]����˚Y�����[����˜�\�Y\�K�����\�][\H�\�Y\ȊJB�[�N��ܛ�\˜�]Y�][
-���˜�\�Y\��K�JK�\[�
-����B��܈�[YH[��ܝY
-ܛ�\�N����Y\���ܛ�\
-�[YKܛ�\�ۘ[YWK^�X�܋����[��]�Y]��ܜ�X�
-B��]\���Y\�ԙ\�[
-�\J�ܝY
-����[��^O[[X�H�
-��\�Y\�������Y
-JJK�\J�ܝY
-�]�Y]��^O[[X�H��
-���\�Y\��������Y
-JJK�\J�ܝY
-�ܜ�X��^O[[X�HΈ
-˜�\�Y\�˘�����Y
-JJK�\J�ܝY
-�]�]��\�Y\�JK�
-B
+    Returns (value, leading_zero_count). Raises ValueError for anything that
+    is not plain ASCII decimal digits with a nonzero value, so Unicode digit
+    look-alikes never slip into a series number.
+    """
+    if not isinstance(raw, str) or not raw:
+        raise ValueError("band must be a non-empty string")
+    if not all("0" <= char <= "9" for char in raw):
+        raise ValueError("band must be ASCII decimal digits")
+    value = int(raw, 10)
+    if value == 0:
+        raise ValueError("band value must be nonzero")
+    padding = len(raw) - len(raw.lstrip("0"))
+    return value, padding
+
+
+SEPARATOR = re.compile(r"^(?P<prefix>.+?)[_\-# ]{1,3}(?P<digits>\d+)$")
+
+
+def trailing_number(title):
+    """Rule: the title ends in a decimal number behind a short separator."""
+    if not isinstance(title, str):
+        raise ValueError("title must be a string")
+    match = SEPARATOR.match(normalize_title(title))
+    if match is None:
+        return None
+    try:
+        value, padding = parse_band(match.group("digits"))
+    except ValueError:
+        return None
+    return Match("trailing_number", match.group("prefix"), value, padding)
+
+
+RULES = (
+    Rule("trailing_number", "Number at the end of the title", 10, CONFIDENCE_HIGH),
+)
+_EXTRACTORS = {rule.id: trailing_number for rule in RULES}
+
+NOTE_OFF_SCHEME = "not all titles follow the scheme"
+NOTE_GAPS = "numbering has gaps"
+NOTE_WIDTH = "number width differs"
+NOTE_STORED_DIFFER = "stored indexes differ within the series"
+
+
+def rule_ids():
+    """Ordered ids of every registered rule, for the form dropdown."""
+    return tuple(rule.id for rule in sorted(RULES, key=lambda r: r.priority))
+
+
+def get_rule(rule_id):
+    """Return the registry entry for one rule id."""
+    for rule in RULES:
+        if rule.id == rule_id:
+            return rule
+    raise ValueError(f"unknown rule: {rule_id}")
+
+
+def _dominant(indexes):
+    """Return the most common stored index among the scheme books."""
+    return Counter(indexes).most_common(1)[0][0]
+
+
+def _scheme_notes(scheme, off_scheme):
+    """Collect every reason the scheme itself is less than ideal."""
+    notes = []
+    if off_scheme:
+        notes.append(NOTE_OFF_SCHEME)
+    values = sorted(match.value for _, match in scheme)
+    if len(values) > 1 and values != list(range(values[0], values[0] + len(values))):
+        notes.append(NOTE_GAPS)
+    widths = {match.padding + len(str(match.value)) for _, match in scheme}
+    if len(widths) > 1:
+        notes.append(NOTE_WIDTH)
+    if len({book.series_index for book, _ in scheme}) > 1:
+        notes.append(NOTE_STORED_DIFFER)
+    return tuple(notes)
+
+
+def guess(books, rule_id="trailing_number"):
+    """Run one rule over all books and sort the outcome for the preview."""
+    rule = get_rule(rule_id)
+    extractor = _EXTRACTORS[rule.id]
+
+    without_series = []
+    review = []
+    matched = []
+    series_books = 0
+    for book in books:
+        if not book.series:
+            without_series.append(book.id)
+            continue
+        if len(book.series) > 1:
+            review.append(Review(book.id, ", ".join(book.series),
+                                 "Book has multiple series"))
+            continue
+        series_books += 1
+        match = extractor(book.title)
+        if match is None:
+            review.append(Review(book.id, book.series[0],
+                                 "Rule found no number in the title"))
+        else:
+            matched.append((book, match))
+
+    scheme = []
+    if matched:
+        counter = Counter(match.prefix for _, match in matched)
+        winner, votes = counter.most_common(1)[0]
+        if votes / len(matched) < MAJORITY_RATIO:
+            for book, _ in matched:
+                review.append(Review(book.id, book.series[0],
+                                     "Titles share no common numbering scheme"))
+        else:
+            scheme = [(book, match) for book, match in matched
+                      if match.prefix == winner]
+            for book, match in matched:
+                if match.prefix != winner:
+                    review.append(Review(book.id, book.series[0],
+                                         "Title does not follow the dominant "
+                                         "numbering scheme"))
+            counts = Counter(match.value for _, match in scheme)
+            for book, match in scheme:
+                if counts[match.value] > 1:
+                    review.append(Review(book.id, book.series[0],
+                                         "Number appears more than once"))
+            scheme = [(book, match) for book, match in scheme
+                      if counts[match.value] == 1]
+            if len(scheme) < MIN_SCHEMA_MATCHES:
+                for book, _ in scheme:
+                    review.append(Review(book.id, book.series[0],
+                                         "Too few titles confirm the numbering "
+                                         "scheme"))
+                scheme = []
+
+    proposals = []
+    correct = []
+    if scheme:
+        off_scheme = len(scheme) < series_books
+        notes = _scheme_notes(scheme, off_scheme)
+        confidence = CONFIDENCE_MEDIUM if notes else rule.base_confidence
+        dominant = _dominant(book.series_index for book, _ in scheme)
+        for book, match in scheme:
+            guessed = float(match.value)
+            if book.series_index == guessed:
+                correct.append(Correct(book.id, book.series[0], guessed))
+            elif (len({b.series_index for b, _ in scheme}) == 1
+                    or book.series_index == dominant):
+                proposals.append(Proposal(
+                    book_id=book.id,
+                    series=book.series[0],
+                    old_index=book.series_index,
+                    new_index=guessed,
+                    rule=rule.id,
+                    confidence=confidence,
+                    notes=notes,
+                ))
+            else:
+                review.append(Review(book.id, book.series[0],
+                                     "Stored index differs from the guessed "
+                                     "number"))
+
+    proposals.sort(key=lambda p: p.book_id)
+    correct.sort(key=lambda c: c.book_id)
+    review.sort(key=lambda r: r.book_id)
+    return GuessResult(
+        proposals=tuple(proposals),
+        review=tuple(review),
+        correct=tuple(correct),
+        without_series=tuple(without_series),
+    )
