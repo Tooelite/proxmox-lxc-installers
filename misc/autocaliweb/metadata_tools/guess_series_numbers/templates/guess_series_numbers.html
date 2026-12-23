@@ -4,17 +4,61 @@
   <div class="row">
     <div class="col">
       <h2>{{ _('Guess Series Numbers') }}</h2>
-      <form method="post" action="{{ url_for('guess_series_numbers.preview') }}" class="form-inline" id="guess-search">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="form-group">
-          <label for="guess-rule">{{ _('Series numbering rule') }}</label>
-          <select class="form-control" id="guess-rule" name="rule">
-            {% for rule in rules %}
-            <option value="{{ rule.id }}"{% if rule.id == current_rule %} selected{% endif %}>{{ rule.label }}</option>
-            {% endfor %}
-          </select>
+      <form method="get" action="{{ url_for('guess_series_numbers.index') }}" class="form-inline" id="guess-search">
+        <div role="group" aria-label="{{ _('Series numbering rule') }}" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="form-group">
+            <label for="guess-rule">{{ _('Series numbering rule') }}</label>
+            <select class="form-control" id="guess-rule" name="rule">
+              {% for rule in rules %}
+              <option value="{{ rule.id }}"{% if rule.id == filters.rule %} selected{% endif %}>{{ rule.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
         </div>
-        <button type="submit" class="btn btn-default">{{ _('Preview Series Numbers') }}</button>
+        <div role="group" aria-label="{{ _('Metadata search') }}" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="checkbox">
+            <label><input type="checkbox" id="guess-metadata-filter" name="metadata_filter" value="1"{% if filters.metadata_filter == '1' %} checked{% endif %}> {{ _('Metadata filter') }}</label>
+          </div>
+          <div class="form-group">
+            <label for="guess-field">{{ _('Metadata field') }}</label>
+            <select class="form-control" id="guess-field" name="field"{% if filters.metadata_filter != '1' %} disabled{% endif %}>
+              {% for field in fields %}
+              <option value="{{ field }}"{% if filters.field == field %} selected{% endif %}>{{ _(field|capitalize) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="guess-mode">{{ _('Search mode') }}</label>
+            <select class="form-control" id="guess-mode" name="mode"{% if filters.metadata_filter != '1' %} disabled{% endif %}>
+              <option value="contains"{% if filters.mode == 'contains' %} selected{% endif %}>{{ _('Contains') }}</option>
+              <option value="exact"{% if filters.mode == 'exact' %} selected{% endif %}>{{ _('Exact (=)') }}</option>
+              <option value="like"{% if filters.mode == 'like' %} selected{% endif %}>{{ _('Pattern (LIKE)') }}</option>
+              <option value="empty"{% if filters.mode == 'empty' %} selected{% endif %}>{{ _('Is empty') }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="guess-query">{{ _('Search values') }}</label>
+            <textarea class="form-control" id="guess-query" name="query" rows="2"{% if filters.metadata_filter != '1' or filters.mode == 'empty' %} disabled{% endif %} placeholder="{{ _('One value or pattern per line') }}">{{ filters.query }}</textarea>
+          </div>
+        </div>
+        <div role="group" aria-label="{{ _('Title search') }}" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+          <div class="checkbox">
+            <label><input type="checkbox" id="guess-title-filter" name="title_filter" value="1"{% if filters.title_filter == '1' %} checked{% endif %}> {{ _('Title filter') }}</label>
+          </div>
+          <div class="form-group">
+            <label for="guess-title-mode">{{ _('Title search mode') }}</label>
+            <select class="form-control" id="guess-title-mode" name="title_mode"{% if filters.title_filter != '1' %} disabled{% endif %}>
+              <option value="contains"{% if filters.title_mode == 'contains' %} selected{% endif %}>{{ _('Contains') }}</option>
+              <option value="exact"{% if filters.title_mode == 'exact' %} selected{% endif %}>{{ _('Exact (=)') }}</option>
+              <option value="like"{% if filters.title_mode == 'like' %} selected{% endif %}>{{ _('Pattern (LIKE)') }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="guess-title-query">{{ _('Book titles') }}</label>
+            <textarea class="form-control" id="guess-title-query" name="title_query" rows="2"{% if filters.title_filter != '1' %} disabled{% endif %} placeholder="{{ _('One title or pattern per line') }}">{{ filters.title_query }}</textarea>
+          </div>
+          <button type="submit" class="btn btn-default" id="guess-search-submit"{% if filters.metadata_filter != '1' and filters.title_filter != '1' %} disabled{% endif %}>{{ _('Search') }}</button>
+        </div>
       </form>
       <p><a class="btn btn-danger" href="{{ url_for('guess_series_numbers.index') }}">{{ _('Reset') }}</a></p>
       {% if error %}<p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ error }}</strong></p>{% endif %}
@@ -22,20 +66,25 @@
       <section id="guess-preview">
         <h3>{{ _('Guess Preview') }}</h3>
         <p>{{ _('Rule') }}: <strong>{{ proposal.plan.rule }}</strong> &middot; {{ _('Affected books') }}: {{ proposal.plan.books|length }}</p>
-        <form method="post" action="{{ url_for('guess_series_numbers.apply', rule=current_rule) }}">
+        <form method="post" action="{{ url_for('guess_series_numbers.apply') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="record_id" value="{{ proposal.id }}">
-          <input type="hidden" name="rule" value="{{ current_rule }}">
+          {% for key, value in filters.items() %}
+          <input type="hidden" name="{{ key }}" value="{{ value }}">
+          {% endfor %}
+          {% for id in selected %}
+          <input type="hidden" name="books" value="{{ id }}">
+          {% endfor %}
           <table class="table table-striped">
             <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Series') }}</th><th>{{ _('Old series index') }}</th><th>{{ _('New series index') }}</th><th>{{ _('Exclude') }}</th></tr></thead>
             <tbody>
               {% for id, change in proposal.plan.books.items() %}
               <tr>
-                <td><a href="{{ url_for('web.show_book', book_id=id|int) }}">{{ books[id|int].title }}</a></td>
+                <td><a href="{{ url_for('web.show_book', book_id=id|int) }}">{{ titles[id|int] }}</a></td>
                 <td>{{ change.series }}</td>
                 <td>{{ change.old_index }}</td>
                 <td>{{ change.new_index }}</td>
-                <td><input type="checkbox" name="exclude" value="{{ id }}" aria-label="{{ _('Exclude') }}: {{ books[id|int].title }}"></td>
+                <td><input type="checkbox" name="exclude" value="{{ id }}" aria-label="{{ _('Exclude') }}: {{ titles[id|int] }}"></td>
               </tr>
               {% endfor %}
             </tbody>
@@ -44,51 +93,72 @@
           <button type="submit" class="btn btn-default" formaction="{{ url_for('guess_series_numbers.index') }}">{{ _('Back to Results') }}</button>
         </form>
       </section>
-      {% elif result %}
-      <section id="guess-results">
-        {% if result.without_series %}
-        <div class="alert alert-danger" role="alert">
-          {{ result.without_series|length }} {{ _('books without a series are never changed') }}:
-          {% for id in result.without_series %}{{ books[id].title }}{% if not loop.last %}, {% endif %}{% endfor %}
-        </div>
+      {% elif groups %}
+      <form method="post" action="{{ url_for('guess_series_numbers.preview') }}" id="guess-results">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, value in filters.items() %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        {% if filters.metadata_filter == '1' and filters.mode != 'empty' %}
+        <section class="panel panel-default">
+          <div class="panel-heading">
+            <h4 class="panel-title">{{ _('Metadata Search Results') }}</h4>
+          </div>
+          <div class="panel-collapse">
+            <div class="panel-body">
+              <table class="table table-striped">
+                <thead><tr><th>{{ _('Value') }}</th><th>{{ _('Books') }}</th><th>{{ _('Select') }}</th></tr></thead>
+                <tbody>
+                  {% for group in groups %}
+                  <tr>
+                    <td>{{ group.name }}</td>
+                    <td>{{ group.books|length }}</td>
+                    <td><input type="checkbox" data-guess-books="{{ group.books|join(' ') }}" aria-label="{{ _('Select') }}: {{ group.name }}"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
         {% endif %}
-        {% if result.proposals %}
-        <table class="table table-striped">
-          <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Series') }}</th><th>{{ _('Series index') }}</th><th>{{ _('Confidence') }}</th><th>{{ _('Notes') }}</th></tr></thead>
-          <tbody>
-            {% for proposal in result.proposals %}
-            <tr>
-              <td><a href="{{ url_for('web.show_book', book_id=proposal.book_id) }}">{{ books[proposal.book_id].title }}</a></td>
-              <td>{{ proposal.series }}</td>
-              <td>{{ proposal.old_index }} &rarr; {{ proposal.new_index }}</td>
-              <td>{{ proposal.confidence }}</td>
-              <td>{% for note in proposal.notes %}{{ _(note) }}{% if not loop.last %}; {% endif %}{% endfor %}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% elif not result.review and not result.correct %}
-        <p>{{ _('No proposed series numbers.') }}</p>
-        {% endif %}
-        {% if result.review %}
-        <h3>{{ _('Needs Review') }}</h3>
-        <table class="table table-striped">
-          <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Series') }}</th><th>{{ _('Reason') }}</th></tr></thead>
-          <tbody>
-            {% for item in result.review %}
-            <tr>
-              <td><a href="{{ url_for('web.show_book', book_id=item.book_id) }}">{{ books[item.book_id].title }}</a></td>
-              <td>{{ item.series }}</td>
-              <td>{{ _(item.reason) }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% endif %}
-        {% if result.correct %}
-        <p>{{ result.correct|length }} {{ _('books already have the guessed series number.') }}</p>
-        {% endif %}
-      </section>
+        <section class="panel panel-default">
+          <div class="panel-heading">
+            <h4 class="panel-title">{{ _('Matching Books') }} ({{ match_count }})</h4>
+          </div>
+          <div class="panel-collapse">
+            <div class="panel-body">
+              {% if result and result.without_series %}
+              <p>{{ result.without_series|length }} {{ _('books without a series are never changed') }}</p>
+              {% endif %}
+              <div class="checkbox">
+                <label><input type="checkbox" id="guess-all"> {{ _('Select all matching books') }}</label>
+                &middot; {{ _('Selected books:') }} <span id="guess-count">{{ selected|length }}</span>
+              </div>
+              <table class="table table-striped">
+                <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Authors') }}</th><th>{{ _('Series') }}</th><th>{{ _('Series index') }}</th><th>{{ _('Guessed series index') }}</th><th>{{ _('Confidence') }}</th><th>{{ _('Notes') }}</th><th>{{ _('Select') }}</th></tr></thead>
+                <tbody>
+                  {% for row in rows %}
+                  <tr>
+                    <td><a href="{{ url_for('web.show_book', book_id=row.id) }}">{{ row.title }}</a></td>
+                    <td>{{ row.authors|join(' & ') }}</td>
+                    <td>{{ row.series|join(', ') }}</td>
+                    <td>{{ row.old_index }}</td>
+                    <td>{% if row.new_index is not none %}{{ row.old_index }} &rarr; {{ row.new_index }}{% else %}&mdash;{% endif %}</td>
+                    <td>{{ row.confidence }}</td>
+                    <td>{% for note in row.notes %}{{ _(note) }}{% if not loop.last %}; {% endif %}{% endfor %}</td>
+                    <td><input type="checkbox" name="books" value="{{ row.id }}"{% if row.id|string in selected %} checked{% endif %} aria-label="{{ _('Select') }}: {{ row.title }}"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              <button class="btn btn-default" type="submit">{{ _('Preview Series Numbers') }}</button>
+            </div>
+          </div>
+        </section>
+      </form>
+      {% elif filters.metadata_filter == '1' or filters.title_filter == '1' %}
+      <p>{{ _('No matching books.') }}</p>
       {% endif %}
     </div>
   </div>
@@ -110,7 +180,7 @@
                 <summary>{{ _('Book results') }}</summary>
                 <ul>
                   {% for id, change in record.plan.books.items() %}
-                  <li>{{ books.get(id|int, _('Book') ~ ' ' ~ id) }}: {{ change.series }} {{ change.old_index }} &rarr; {{ change.new_index }}{% if record.applied_books is defined and id not in record.applied_books %} ({{ _('Excluded') }}){% endif %}
+                  <li>{{ titles.get(id|int, _('Book') ~ ' ' ~ id) }}: {{ change.series }} {{ change.old_index }} &rarr; {{ change.new_index }}{% if record.applied_books is defined and id not in record.applied_books %} ({{ _('Excluded') }}){% endif %}
                     {% if record.results is defined and id in record.results %}
                     {% if record.results[id].actual_index is defined %}<div>{{ _('Actual') }}: {{ record.results[id].actual_index }}</div>
                     {% else %}<div>{{ _(record.results[id].reason) }}</div>{% endif %}
@@ -121,14 +191,14 @@
             </td>
             <td>
               {% if record.state == 'applied' %}
-              <form method="post" action="{{ url_for('guess_series_numbers.undo', rule=current_rule) }}" style="display:inline-block">
+              <form method="post" action="{{ url_for('guess_series_numbers.undo') }}" style="display:inline-block">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="record_id" value="{{ record.id }}">
                 <button class="btn btn-default" type="submit">{{ _('Undo') }}</button>
               </form>
               {% endif %}
               {% if record.state in deletable_states %}
-              <form method="post" action="{{ url_for('guess_series_numbers.delete_history', rule=current_rule) }}" style="display:inline-block" data-guess-delete>
+              <form method="post" action="{{ url_for('guess_series_numbers.delete_history') }}" style="display:inline-block" data-guess-delete>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="record_id" value="{{ record.id }}">
                 <button class="btn btn-default btn-danger" type="button">{{ _('Delete') }}</button>
@@ -139,7 +209,7 @@
           {% endfor %}
         </tbody>
       </table>
-      <form method="post" action="{{ url_for('guess_series_numbers.clear_history', rule=current_rule) }}" data-guess-delete="all">
+      <form method="post" action="{{ url_for('guess_series_numbers.clear_history') }}" data-guess-delete="all">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-default btn-danger" type="button">{{ _('Clear History') }}</button>
       </form>
@@ -154,6 +224,70 @@
 {% block js %}
 <script>
   (() => {
+    const searchForm = document.getElementById('guess-search');
+    if (searchForm) {
+      const metadata = document.getElementById('guess-metadata-filter');
+      const title = document.getElementById('guess-title-filter');
+      const field = document.getElementById('guess-field');
+      const mode = document.getElementById('guess-mode');
+      const query = document.getElementById('guess-query');
+      const titleMode = document.getElementById('guess-title-mode');
+      const titleQuery = document.getElementById('guess-title-query');
+      const searchButton = document.getElementById('guess-search-submit');
+      const controls = [field, mode, query, titleMode, titleQuery];
+
+      function updateSearch() {
+        field.disabled = mode.disabled = !metadata.checked;
+        query.disabled = !metadata.checked || mode.value === 'empty';
+        titleMode.disabled = titleQuery.disabled = !title.checked;
+        searchButton.disabled = (!metadata.checked && !title.checked)
+          || (!query.disabled && !query.value.trim())
+          || (!titleQuery.disabled && !titleQuery.value.trim());
+      }
+      searchForm.addEventListener('change', updateSearch);
+      searchForm.addEventListener('input', updateSearch);
+      searchForm.addEventListener('submit', event => {
+        updateSearch();
+        if (searchButton.disabled) event.preventDefault();
+      });
+      // Keep dormant values when submitting the active filters.
+      searchForm.addEventListener('formdata', event => {
+        controls.filter(control => control.disabled).forEach(control => {
+          event.formData.set(control.name, control.value);
+        });
+      });
+      window.addEventListener('pageshow', updateSearch);
+      updateSearch();
+    }
+    const form = document.getElementById('guess-results');
+    if (form) {
+      const boxes = Array.from(form.querySelectorAll('input[name="books"]'));
+      const groups = Array.from(form.querySelectorAll('[data-guess-books]')).map(toggle => ({
+        toggle, ids: new Set(toggle.dataset.guessBooks.split(' '))
+      }));
+      const buttons = form.querySelectorAll('button[type="submit"]');
+      const all = document.getElementById('guess-all');
+      function refresh() {
+        const selected = new Set(boxes.filter(box => box.checked).map(box => box.value));
+        document.getElementById('guess-count').textContent = selected.size;
+        buttons.forEach(button => { button.disabled = !selected.size; });
+        groups.forEach(({toggle, ids}) => {
+          toggle.checked = Array.from(ids).every(id => selected.has(id));
+          toggle.indeterminate = !toggle.checked && Array.from(ids).some(id => selected.has(id));
+        });
+        all.checked = boxes.every(box => box.checked);
+        all.indeterminate = !all.checked && selected.size > 0;
+      }
+      function setBooks(ids, checked) {
+        boxes.forEach(box => { if (ids.has(box.value)) box.checked = checked; });
+        refresh();
+      }
+      boxes.forEach(box => box.addEventListener('change', refresh));
+      groups.forEach(({toggle, ids}) => toggle.addEventListener('change', () => setBooks(ids, toggle.checked)));
+      all.addEventListener('change', () => setBooks(new Set(boxes.map(box => box.value)), all.checked));
+      window.addEventListener('pageshow', refresh);
+      refresh();
+    }
     document.querySelectorAll('form[data-guess-delete]').forEach(form => {
       form.querySelector('button[type="button"]').addEventListener('click', () => {
         const clear = form.dataset.guessDelete === 'all';
