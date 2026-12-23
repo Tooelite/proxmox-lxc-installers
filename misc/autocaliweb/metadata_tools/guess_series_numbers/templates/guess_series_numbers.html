@@ -1,0 +1,170 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="container-fluid">
+  <div class="row">
+    <div class="col">
+      <h2>{{ _('Guess Series Numbers') }}</h2>
+      <form method="post" action="{{ url_for('guess_series_numbers.preview') }}" class="form-inline" id="guess-search">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label for="guess-rule">{{ _('Series numbering rule') }}</label>
+          <select class="form-control" id="guess-rule" name="rule">
+            {% for rule in rules %}
+            <option value="{{ rule.id }}"{% if rule.id == current_rule %} selected{% endif %}>{{ rule.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-default">{{ _('Preview Series Numbers') }}</button>
+      </form>
+      <p><a class="btn btn-danger" href="{{ url_for('guess_series_numbers.index') }}">{{ _('Reset') }}</a></p>
+      {% if error %}<p role="alert"><strong><span class="glyphicon glyphicon-warning-sign" aria-hidden="true"></span> {{ error }}</strong></p>{% endif %}
+      {% if proposal %}
+      <section id="guess-preview">
+        <h3>{{ _('Guess Preview') }}</h3>
+        <p>{{ _('Rule') }}: <strong>{{ proposal.plan.rule }}</strong> &middot; {{ _('Affected books') }}: {{ proposal.plan.books|length }}</p>
+        <form method="post" action="{{ url_for('guess_series_numbers.apply', rule=current_rule) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="record_id" value="{{ proposal.id }}">
+          <input type="hidden" name="rule" value="{{ current_rule }}">
+          <table class="table table-striped">
+            <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Series') }}</th><th>{{ _('Old series index') }}</th><th>{{ _('New series index') }}</th><th>{{ _('Exclude') }}</th></tr></thead>
+            <tbody>
+              {% for id, change in proposal.plan.books.items() %}
+              <tr>
+                <td><a href="{{ url_for('web.show_book', book_id=id|int) }}">{{ books[id|int].title }}</a></td>
+                <td>{{ change.series }}</td>
+                <td>{{ change.old_index }}</td>
+                <td>{{ change.new_index }}</td>
+                <td><input type="checkbox" name="exclude" value="{{ id }}" aria-label="{{ _('Exclude') }}: {{ books[id|int].title }}"></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <button type="submit" class="btn btn-default btn-warning">{{ _('Confirm Series Numbers') }}</button>
+          <button type="submit" class="btn btn-default" formaction="{{ url_for('guess_series_numbers.index') }}">{{ _('Back to Results') }}</button>
+        </form>
+      </section>
+      {% elif result %}
+      <section id="guess-results">
+        {% if result.without_series %}
+        <div class="alert alert-danger" role="alert">
+          {{ result.without_series|length }} {{ _('books without a series are never changed') }}:
+          {% for id in result.without_series %}{{ books[id].title }}{% if not loop.last %}, {% endif %}{% endfor %}
+        </div>
+        {% endif %}
+        {% if result.proposals %}
+        <table class="table table-striped">
+          <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Series') }}</th><th>{{ _('Series index') }}</th><th>{{ _('Confidence') }}</th><th>{{ _('Notes') }}</th></tr></thead>
+          <tbody>
+            {% for proposal in result.proposals %}
+            <tr>
+              <td><a href="{{ url_for('web.show_book', book_id=proposal.book_id) }}">{{ books[proposal.book_id].title }}</a></td>
+              <td>{{ proposal.series }}</td>
+              <td>{{ proposal.old_index }} &rarr; {{ proposal.new_index }}</td>
+              <td>{{ proposal.confidence }}</td>
+              <td>{% for note in proposal.notes %}{{ _(note) }}{% if not loop.last %}; {% endif %}{% endfor %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% elif not result.review and not result.correct %}
+        <p>{{ _('No proposed series numbers.') }}</p>
+        {% endif %}
+        {% if result.review %}
+        <h3>{{ _('Needs Review') }}</h3>
+        <table class="table table-striped">
+          <thead><tr><th>{{ _('Book') }}</th><th>{{ _('Series') }}</th><th>{{ _('Reason') }}</th></tr></thead>
+          <tbody>
+            {% for item in result.review %}
+            <tr>
+              <td><a href="{{ url_for('web.show_book', book_id=item.book_id) }}">{{ books[item.book_id].title }}</a></td>
+              <td>{{ item.series }}</td>
+              <td>{{ _(item.reason) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+        {% if result.correct %}
+        <p>{{ result.correct|length }} {{ _('books already have the guessed series number.') }}</p>
+        {% endif %}
+      </section>
+      {% endif %}
+    </div>
+  </div>
+  {% if history and not proposal %}
+  <div class="row">
+    <div class="col">
+      <h2>{{ _('Guess History') }}</h2>
+      <table class="table table-striped">
+        <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Rule') }}</th><th>{{ _('Affected books') }}</th><th>{{ _('Status') }}</th><th></th></tr></thead>
+        <tbody>
+          {% for record in history %}
+          <tr>
+            <td>{{ record.created[:19] }}</td>
+            <td>{{ record.plan.rule }}</td>
+            <td>{{ record.applied_books|length if record.applied_books is defined else record.plan.books|length }}</td>
+            <td>{{ record.state }}
+              {% if record.failure is defined %}<div>{{ record.failure }}</div>{% endif %}
+              <details>
+                <summary>{{ _('Book results') }}</summary>
+                <ul>
+                  {% for id, change in record.plan.books.items() %}
+                  <li>{{ books.get(id|int, _('Book') ~ ' ' ~ id) }}: {{ change.series }} {{ change.old_index }} &rarr; {{ change.new_index }}{% if record.applied_books is defined and id not in record.applied_books %} ({{ _('Excluded') }}){% endif %}
+                    {% if record.results is defined and id in record.results %}
+                    {% if record.results[id].actual_index is defined %}<div>{{ _('Actual') }}: {{ record.results[id].actual_index }}</div>
+                    {% else %}<div>{{ _(record.results[id].reason) }}</div>{% endif %}
+                    {% endif %}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+            </td>
+            <td>
+              {% if record.state == 'applied' %}
+              <form method="post" action="{{ url_for('guess_series_numbers.undo', rule=current_rule) }}" style="display:inline-block">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="record_id" value="{{ record.id }}">
+                <button class="btn btn-default" type="submit">{{ _('Undo') }}</button>
+              </form>
+              {% endif %}
+              {% if record.state in deletable_states %}
+              <form method="post" action="{{ url_for('guess_series_numbers.delete_history', rule=current_rule) }}" style="display:inline-block" data-guess-delete>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="record_id" value="{{ record.id }}">
+                <button class="btn btn-default btn-danger" type="button">{{ _('Delete') }}</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <form method="post" action="{{ url_for('guess_series_numbers.clear_history', rule=current_rule) }}" data-guess-delete="all">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-default btn-danger" type="button">{{ _('Clear History') }}</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block modal %}
+{% if history and not proposal %}{{ delete_confirm_modal() }}{% endif %}
+{% endblock %}
+{% block js %}
+<script>
+  (() => {
+    document.querySelectorAll('form[data-guess-delete]').forEach(form => {
+      form.querySelector('button[type="button"]').addEventListener('click', () => {
+        const clear = form.dataset.guessDelete === 'all';
+        const modal = document.getElementById('GeneralDeleteModal');
+        modal.querySelector('.modal-header').classList.remove('bg-danger');
+        modal.querySelector('#btnConfirmYes-GeneralDeleteModal').classList.add('btn-default');
+        confirmDialog('guess-delete', 'GeneralDeleteModal', form, confirmed => confirmed.submit(),
+          undefined, { header: clear ? {{ _('Clear History')|tojson }} : {{ _('Delete history entry')|tojson }},
+          main: clear ? {{ _('Delete all completed, accessible history entries? Undo will no longer be available for them. Books are unchanged.')|tojson }} : {{ _('Delete this history entry? Undo will no longer be available for it. Books are unchanged.')|tojson }} });
+      });
+    });
+  })();
+</script>
+{% endblock %}

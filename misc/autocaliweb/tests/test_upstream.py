@@ -32,6 +32,10 @@ class UpstreamTest(unittest.TestCase):
         cps.app.register_blueprint(assignments.mass_assign_series)
         self.assertIn("/admin/mass-assign-series", {r.rule for r in cps.app.url_map.iter_rules()})
         self.assertIn("/admin/mass-assign-series/preview", {r.rule for r in cps.app.url_map.iter_rules()})
+        from cps.metadata_cleanup.guess_series_numbers import routes as guessing
+        cps.app.register_blueprint(guessing.guess_series_numbers)
+        self.assertIn("/admin/guess-series-numbers", {r.rule for r in cps.app.url_map.iter_rules()})
+        self.assertIn("/admin/guess-series-numbers/preview", {r.rule for r in cps.app.url_map.iter_rules()})
         rules = [r for r in cps.app.url_map.iter_rules()
                  if r.endpoint == "metadata_cleanup.index"]
         self.assertEqual(len(rules), 1)
@@ -98,6 +102,15 @@ class UpstreamTest(unittest.TestCase):
                                      {"Science-Fiction": (1,), "Science Fiction": (1,)})
                     filters["title_query"] = "Restricted"
                     self.assertEqual(assignments._read(filters)[0], ())
+
+                    from cps.metadata_cleanup.guess_series_numbers.extraction import guess
+                    books = guessing._read()
+                    self.assertEqual({book.id for book in books}, {1, 3})
+                    guessed = guess(books, "trailing_number")
+                    self.assertEqual(guessed.proposals, ())
+                    self.assertEqual(guessed.without_series, (3,))
+                    self.assertEqual([item.reason for item in guessed.review],
+                                     ["Book has multiple series"])
 
                     filters = assignments._args(dict(field="series", mode="empty", query="ignored",
                                                      title_mode="contains", title_query="Visible", metadata_filter="1", title_filter="1"))
