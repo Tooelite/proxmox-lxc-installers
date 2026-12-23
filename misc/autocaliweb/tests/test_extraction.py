@@ -29,7 +29,7 @@ class ExtractionTest(unittest.TestCase):
         self.assertEqual(rule_ids(), ("trailing_number",))
         self.assertEqual(get_rule("trailing_number").id, "trailing_number")
         with self.assertRaises(ValueError):
-            guess(() "band_marker")
+            guess((), "band_marker")
 
     def test_parse_band(self):
         self.assertEqual(parse_band("001"), (1, 2))
@@ -39,7 +39,7 @@ class ExtractionTest(unittest.TestCase):
         # Any length is a number at the end; nothing caps the digits.
         self.assertEqual(parse_band("10000"), (10000, 0))
         self.assertEqual(parse_band("000123456"), (123456, 3))
-        for raw in ("000", "", "12a", "١آ٣"):
+        for raw in ("000", "", "12a", "١٢٣"):
             with self.subTest(raw=raw):
                 with self.assertRaises(ValueError):
                     parse_band(raw)
@@ -48,7 +48,7 @@ class ExtractionTest(unittest.TestCase):
         self.assertEqual(trailing_number(f"{PREFIX}_-_001"),
                          Match("trailing_number", PREFIX, 1, 2))
         self.assertEqual(trailing_number("Perry Rhodan 1"),
-                          Match("trailing_number", "Perry Rhodan", 1, 0))
+                         Match("trailing_number", "Perry Rhodan", 1, 0))
         self.assertEqual(trailing_number("Familie - 12"),
                          Match("trailing_number", "Familie", 12, 0))
         self.assertEqual(trailing_number("Die Serie #7"),
