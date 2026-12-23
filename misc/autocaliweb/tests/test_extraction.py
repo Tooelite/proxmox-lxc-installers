@@ -145,7 +145,7 @@ class ExtractionTest(unittest.TestCase):
         self.assertEqual(result.proposals, ())
         self.assertEqual([(r.book_id, r.reason) for r in result.review], [
             (1, "Too few titles confirm the numbering scheme"),
-            (2, "Rule found no number in the title"),
+            (2, "No series number recognized in the title"),
         ])
 
     def test_mixed_stored_indexes(self):
@@ -175,7 +175,7 @@ class ExtractionTest(unittest.TestCase):
                  Book(4, f"{PREFIX}_Sonderausgabe", (SERIES,), 1.0))
         result = guess(books)
         self.assertEqual([(r.book_id, r.reason) for r in result.review],
-                        [(4, "Rule found no number in the title")])
+                        [(4, "No series number recognized in the title")])
         self.assertEqual([p.book_id for p in result.proposals], [2, 3])
         for proposal in result.proposals:
             self.assertEqual(proposal.confidence, CONFIDENCE_MEDIUM)

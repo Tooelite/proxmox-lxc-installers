@@ -183,7 +183,7 @@ def guess(books, rule_id="trailing_number"):
         match = extractor(book.title)
         if match is None:
             review.append(Review(book.id, book.series[0],
-                                 "Rule found no number in the title"))
+                                 "No series number recognized in the title"))
         else:
             matched.append((book, match))
 
