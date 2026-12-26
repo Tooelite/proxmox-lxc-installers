@@ -2,7 +2,7 @@
 
 Based on the metadata value mapping and change-set workflow introduced by [Calibre-Web-NextGen](https://github.com/new-usemame/Calibre-Web-NextGen).
 
-Find and clean up inconsistent metadata or assign books to a series directly in the [AutoCaliWeb](https://codeberg.org/gelbphoenix/autocaliweb) admin interface. Metadata Cleanup adapts the NextGen workflow to the native Calibre API, AutoCaliWeb ingest and metadata enforcement, with automatic spelling-variant detection. Mass Assign Series provides an independent reviewed assignment workflow. This installer extends the [Community Scripts installer](https://community-scripts.org/scripts/autocaliweb) for native Debian 13 LXCs.
+Find and clean up inconsistent metadata or assign books to a series directly in the [AutoCaliWeb](https://codeberg.org/gelbphoenix/autocaliweb) admin interface. Metadata Cleanup adapts the NextGen workflow to the native Calibre API, AutoCaliWeb ingest and metadata enforcement, with automatic spelling-variant detection. Mass Assign Series provides an independent reviewed assignment workflow. Guess Series Numbers proposes series numbers from book titles for reviewed correction. This installer extends the [Community Scripts installer](https://community-scripts.org/scripts/autocaliweb) for native Debian 13 LXCs.
 
 [![Metadata tools: GPL-3.0-or-later](../../.github/assets/badges/license-gpl-3.svg)](../../misc/autocaliweb/LICENSE)
 [![Platform: Proxmox VE](../../.github/assets/badges/platform-proxmox.svg)](https://www.proxmox.com/en/products/proxmox-virtual-environment/overview)
@@ -12,13 +12,13 @@ Find and clean up inconsistent metadata or assign books to a series directly in 
 
 ## New installation
 
-Run on the **Proxmox VE host** to create a new LXC with AutoCaliWeb **v0.12.13** from Codeberg and both metadata tools. Docker is unsupported.
+Run on the **Proxmox VE host** to create a new LXC with AutoCaliWeb **v0.12.13** from Codeberg and all three metadata tools. Docker is unsupported.
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Tooelite/proxmox-lxc-installers/main/ct/autocaliweb.sh)"
 ```
 
-Open the web interface on port 8083. Choose **Admin → Metadata Cleanup** or **Admin → Mass Assign Series**.
+Open the web interface on port 8083. Choose **Admin → Metadata Cleanup**, **Admin → Mass Assign Series** or **Admin → Guess Series Numbers**.
 
 ## Existing Community Scripts LXC
 

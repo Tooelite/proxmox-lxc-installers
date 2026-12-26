@@ -12,3 +12,8 @@
 
 - [ ] Verify the actual ACW forms and native Calibre operations, including exclusion, undo, series indices, series notes and concurrent updates.
 - [ ] Complete native LXC installation, update, removal and UI checks.
+
+## Guess Series Numbers
+
+- [ ] Verify the actual ACW forms and native Calibre operations, including apply with exclusions, undo and history deletion.
+- [ ] Complete native LXC installation, update, removal and UI checks.

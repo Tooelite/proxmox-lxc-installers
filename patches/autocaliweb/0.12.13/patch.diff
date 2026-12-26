@@ -1,16 +1,15 @@
 --- a/cps/main.py
 +++ b/cps/main.py
-@@ -45,6 +45,9 @@
+@@ -45,6 +45,8 @@
      from .remotelogin import remotelogin
      from .kosync import kosync
      from .duplicates import duplicates
-+    from .metadata_cleanup.routes import metadata_cleanup
-+    from .metadata_cleanup.mass_assign_series.routes import mass_assign_series
-+    from .metadata_cleanup.guess_series_numbers.routes import guess_series_numbers
++    from .metadata_cleanup.routes import (
++        guess_series_numbers, mass_assign_series, metadata_cleanup)
      from .basic import basic
      try:
          from .kobo import kobo, get_kobo_activated
-@@ -91,6 +94,9 @@
+@@ -91,6 +93,9 @@
      app.register_blueprint(editbook)
      app.register_blueprint(kosync)
      app.register_blueprint(duplicates)

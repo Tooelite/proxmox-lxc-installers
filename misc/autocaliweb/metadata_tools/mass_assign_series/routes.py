@@ -1,36 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Independent admin blueprint for reviewed series assignments."""
 
-import json
 from pathlib import Path
-import subprocess
+import sys
 
-from flask import Blueprint, abort, flash, make_response, redirect, request, url_for
+from flask import Blueprint, abort, make_response, request
 from flask_babel import gettext as _
-from sqlalchemy.exc import SQLAlchemyError
 
 from ... import calibre_db, db
 from ...admin import admin_required
 from ...render_template import render_title_template
 from ...usermanagement import user_login_required
 from ..shared.acw import book_visibility, library_id, read_visible_session
-from ..shared.calibre_runner import run_native
 from ..shared.journal import DELETABLE_STATES
-from ..shared.values import FIELDS, field_name, positive_id
-from .assignment import book_rows, plan_assignment, search, selection, validate_search
+from ..shared.routes import register_tool_routes
+from ..shared.search import search, selection, validate_search
+from ..shared.values import FIELDS, field_name
+from .assignment import book_rows, plan_assignment
 from .journal import AssignmentJournal
 
 mass_assign_series = Blueprint("mass_assign_series", __name__, template_folder="templates")
-
-
-def _actor():
-    from ...cw_login import current_user
-    return str(current_user.id)
-
-
-def _journal():
-    from ... import cli_param
-    return AssignmentJournal(Path(cli_param.settings_path).resolve().parent)
 
 
 def _args(args):
@@ -133,107 +122,21 @@ def _page(create_preview=False):
     return response
 
 
-def _run(action, record_id, exclude=()):
-    from ... import config
-
-    journal = _journal()
-    record = journal.read(record_id)
-    plan = record["plan"]
-    if record["actor"] != _actor() or plan["library"] != library_id(calibre_db.session, db):
-        raise ValueError("Change set belongs to another user or library")
-    if action not in ("apply", "undo") or record["state"] != {"apply": "proposed", "undo": "applied"}[action]:
-        raise ValueError("Change set is not ready for this operation")
-    if exclude and (action != "apply" or not set(exclude) <= plan["books"].keys()):
-        raise ValueError("Invalid excluded books")
-    _, visible = book_visibility(calibre_db, db)
-    affected = set(plan["books"]) - set(exclude) if action == "apply" else set(record["applied_books"])
-    if not affected or not set(map(int, affected)) <= visible:
-        raise ValueError("Affected books are not accessible")
-    if config.config_use_google_drive:
-        raise ValueError("Only native filesystem libraries are supported")
-    calibre_db.session.rollback()
-    try:
-        result = run_native(config, Path(__file__).with_name("native.py"), action,
-                            journal.directory.parent, record_id,
-                            extra=[json.dumps(list(exclude))])
-    except subprocess.CalledProcessError as exc:
-        for line in (exc.stderr or "").splitlines():
-            if line.startswith("mass-assign-series: rejected: "):
-                raise ValueError(line.removeprefix("mass-assign-series: rejected: ")) from exc
-        raise
-    if "metadata-cleanup: enforcement log" in result.stdout:
-        flash(_("Could not queue all metadata changes for ACW enforcement."), "warning")
+def _flash_messages():
+    """Operation flash texts, translated when the request is handled."""
+    return {
+        "apply_error": _("Assignment could not be completed. Review history before retrying."),
+        "apply_success": _("Series assigned successfully."),
+        "undo_error": _("Undo could not be completed. Review history before retrying."),
+        "undo_success": _("Series assignment undone."),
+    }
 
 
-def _return():
-    try:
-        filters = _args(request.args)
-    except ValueError:
-        filters = {}
-    return redirect(url_for("mass_assign_series.index", **filters))
-
-
-@mass_assign_series.route("/admin/mass-assign-series/apply", methods=["POST"])
-@user_login_required
-@admin_required
-def apply():
-    try:
-        _run("apply", request.form.get("record_id", ""),
-             [str(positive_id(v)) for v in request.form.getlist("exclude")])
-    except (ValueError, KeyError) as exc:
-        flash(str(exc), "error")
-    except (OSError, SQLAlchemyError, subprocess.CalledProcessError):
-        flash(_("Assignment could not be completed. Review history before retrying."), "error")
-    else:
-        flash(_("Series assigned successfully."), "success")
-    return _return()
-
-
-@mass_assign_series.route("/admin/mass-assign-series/undo", methods=["POST"])
-@user_login_required
-@admin_required
-def undo():
-    try:
-        _run("undo", request.form.get("record_id", ""))
-    except (ValueError, KeyError) as exc:
-        flash(str(exc), "error")
-    except (OSError, SQLAlchemyError, subprocess.CalledProcessError):
-        flash(_("Undo could not be completed. Review history before retrying."), "error")
-    else:
-        flash(_("Series assignment undone."), "success")
-    return _return()
-
-
-@mass_assign_series.route("/admin/mass-assign-series/history/delete", methods=["POST"])
-@user_login_required
-@admin_required
-def delete_history():
-    try:
-        journal = _journal()
-        with journal.locked():
-            existing, visible = book_visibility(calibre_db, db)
-            journal.delete(request.form.get("record_id", ""), library_id(calibre_db.session, db),
-                           _actor(), existing, visible)
-    except (ValueError, KeyError) as exc:
-        flash(str(exc), "error")
-    except (OSError, SQLAlchemyError):
-        flash(_("Could not delete history entry."), "error")
-    else:
-        flash(_("History entry deleted."), "success")
-    return _return()
-
-
-@mass_assign_series.route("/admin/mass-assign-series/history/clear", methods=["POST"])
-@user_login_required
-@admin_required
-def clear_history():
-    try:
-        journal = _journal()
-        with journal.locked():
-            existing, visible = book_visibility(calibre_db, db)
-            deleted = journal.delete_all(library_id(calibre_db.session, db), _actor(), existing, visible)
-    except (ValueError, KeyError, OSError, SQLAlchemyError):
-        flash(_("Could not clear all history entries."), "error")
-    else:
-        flash(_("History entries deleted.") if deleted else _("No deletable history entries."), "success")
-    return _return()
+register_tool_routes(sys.modules[__name__], mass_assign_series,
+                     url_prefix="/admin/mass-assign-series",
+                     journal_class=AssignmentJournal,
+                     native_script=Path(__file__).with_name("native.py"),
+                     stderr_prefix="mass-assign-series: rejected: ",
+                     flash_messages=_flash_messages,
+                     return_endpoint="mass_assign_series.index",
+                     return_fallback={})

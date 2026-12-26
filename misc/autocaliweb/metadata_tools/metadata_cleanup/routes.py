@@ -4,6 +4,7 @@
 import json
 from subprocess import CalledProcessError
 from pathlib import Path
+import sys
 
 from flask import Blueprint, abort, flash, make_response, redirect, request, url_for
 from flask_babel import gettext as _
@@ -16,6 +17,7 @@ from ...usermanagement import user_login_required
 
 from ..shared.acw import book_visibility, library_id, read_visible_session
 from ..shared.journal import DELETABLE_STATES
+from ..shared.routes import register_history_routes
 from ..shared.values import FIELDS
 from .acw import protected_tags
 from .journal import Journal
@@ -262,37 +264,6 @@ def undo():
     return _return_to_scan()
 
 
-@metadata_cleanup.route("/admin/metadata-cleanup/history/delete", methods=["POST"])
-@user_login_required
-@admin_required
-def delete_history():
-    """Forget a completed operation without modifying books or mappings."""
-    try:
-        journal = _journal()
-        with journal.locked():
-            existing, visible = book_visibility(calibre_db, db)
-            journal.delete(request.form.get("record_id", ""),
-                           library_id(calibre_db.session, db), _actor(), existing, visible)
-    except (ValueError, KeyError) as exc:
-        flash(str(exc), "error")
-    except (OSError, SQLAlchemyError):
-        flash(_("Could not delete history entry."), "error")
-    else:
-        flash(_("History entry deleted."), "success")
-    return _return_to_scan()
-
-
-@metadata_cleanup.route("/admin/metadata-cleanup/history/clear", methods=["POST"])
-@user_login_required
-@admin_required
-def clear_history():
-    try:
-        journal = _journal()
-        with journal.locked():
-            existing, visible = book_visibility(calibre_db, db)
-            deleted = journal.delete_all(library_id(calibre_db.session, db), _actor(), existing, visible)
-    except (ValueError, KeyError, OSError, SQLAlchemyError):
-        flash(_("Could not clear all history entries."), "error")
-    else:
-        flash(_("History entries deleted.") if deleted else _("No deletable history entries."), "success")
-    return _return_to_scan()
+register_history_routes(sys.modules[__name__], metadata_cleanup,
+                        url_prefix="/admin/metadata-cleanup",
+                        return_view=_return_to_scan)

@@ -6,7 +6,7 @@
   "files": {
     "cps/main.py": {
       "before_sha256": "ced681d5fb7c47c937dd9296a6124932b44b40d2c3e18d53983f2a39e4144812",
-      "after_sha256": "e80df75e2f914d6ddd8ae67b6448fa19c2ed36127d0914facd58aab382f5a5d1"
+      "after_sha256": "d485d3eca39ec2ac1a4ca9aed1fbc23bd1a73079fae97d9c734d76275d3c4c17"
     },
     "cps/templates/admin.html": {
       "before_sha256": "5111c27a4282175a395f5ea48afd1da98f847ab6c779a30d204139828e1fb5fb",
