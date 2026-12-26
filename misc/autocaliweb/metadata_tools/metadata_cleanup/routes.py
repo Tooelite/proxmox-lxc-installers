@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""AutoCaliWeb admin blueprint."""
+"""AutoCaliWeb admin blueprint.
+
+What: The web pages of the cleanup tool: candidates, previews, batch
+      plans, the rule editor and apply, undo and history.
+When: Registered at startup; serves /admin/metadata-cleanup.
+How:  Reads visible metadata through the shared session helpers,
+      plans with merge.py and page.py, renders the tool template and
+      delegates the actual writes to the native runner.
+Where: metadata_tools/metadata_cleanup/routes.py.
+"""
 
 import json
 from subprocess import CalledProcessError
@@ -26,30 +35,36 @@ from .page import field_name, group_selection, merge_preview, positive_id, scan,
 from .rules import fold, merge_rules
 
 metadata_cleanup = Blueprint("metadata_cleanup", __name__, template_folder="templates")
+# What: The tool's Flask blueprint with its own templates.
 
 
+# What: The current admin's id, as a string.
 def _actor():
     from ...cw_login import current_user
     return str(current_user.id)
 
 
+# What: The cleanup journal next to ACW's settings.
 def _journal():
     from ... import cli_param
     # ACW's settings DB lives in the configuration directory, not the library.
     return Journal(Path(cli_param.settings_path).resolve().parent / "metadata_cleanup_history")
 
 
+# What: Tags behind ACW access restrictions.
 def _protected():
     from ... import config, ub
     return protected_tags(config, ub)
 
 
+# What: Checks a preview and saves it as a proposal.
 def _proposal(preview):
     plan = plan_merge(preview, calibre_db, db, _protected())
     calibre_db.session.rollback()  # Release the read transaction before waiting for the addon lock.
     return _journal().propose(plan, _actor())
 
 
+# What: The actor's visible history records.
 def _history():
     journal = _journal()
     if not journal.directory.is_dir():
@@ -58,6 +73,7 @@ def _history():
     return journal.list(library_id(calibre_db.session, db), _actor(), existing, visible)
 
 
+# What: The saved rules of one field, or an empty list.
 def _rules(field):
     journal = _journal()
     if not (journal.directory / "value-map.json").is_file():
@@ -65,6 +81,7 @@ def _rules(field):
     return journal.read_rules(library_id(calibre_db.session, db)).get(field, [])
 
 
+# What: The rule editor: save, remove or remember rules.
 @metadata_cleanup.route("/admin/metadata-cleanup/rules", methods=["POST"])
 @user_login_required
 @admin_required
@@ -122,6 +139,7 @@ def edit_rules():
     return _return_to_scan(request.form)
 
 
+# What: The main page: candidates, previews and batch plans.
 @metadata_cleanup.route("/admin/metadata-cleanup", methods=["GET", "POST"])
 @user_login_required
 @admin_required
@@ -189,6 +207,7 @@ def index():
     return response
 
 
+# What: Flash with the per-state batch counts.
 def _operation_feedback(output, success):
     """Show the native batch counts instead of claiming every book changed."""
     for line in output.splitlines():
@@ -200,6 +219,7 @@ def _operation_feedback(output, success):
     flash(success, "success")
 
 
+# What: Field and search settings kept across requests.
 def _scan_args(args):
     """Keep the field and search settings, but not obsolete page numbers."""
     field = args.get("field", "tags")
@@ -217,11 +237,13 @@ def _scan_args(args):
                 query=query if mode != "auto" else None)
 
 
+# What: Redirect back to the current scan.
 def _return_to_scan(args=None):
     return redirect(url_for("metadata_cleanup.index",
                             **_scan_args(request.args if args is None else args)))
 
 
+# What: Applies a proposed change set via the runner.
 @metadata_cleanup.route("/admin/metadata-cleanup/apply", methods=["POST"])
 @user_login_required
 @admin_required
@@ -245,6 +267,7 @@ def apply():
     return _return_to_scan()
 
 
+# What: Undoes an applied change set via the runner.
 @metadata_cleanup.route("/admin/metadata-cleanup/undo", methods=["POST"])
 @user_login_required
 @admin_required
@@ -264,6 +287,7 @@ def undo():
     return _return_to_scan()
 
 
+# What: Wires the history endpoints onto this blueprint.
 register_history_routes(sys.modules[__name__], metadata_cleanup,
                         url_prefix="/admin/metadata-cleanup",
                         return_view=_return_to_scan)

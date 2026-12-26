@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Candidate detection and explicit merge previews for ACW metadata entities."""
+"""Candidate detection and explicit merge previews for ACW metadata entities.
+
+What: The pure search side: which values look like duplicates, and
+      what a merge would change, without touching the library.
+When: Runs on every page view, preview and batch planning.
+How:  Folded keys and one-edit typo detection group values; the
+      preview computes before/after memberships per book. Pure data,
+      no database or Calibre access.
+Where: metadata_tools/metadata_cleanup; used by page.py and merge.py.
+"""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -8,12 +17,14 @@ import unicodedata
 from ..shared.values import Value, fold, index_values
 
 
+# What: A group of values with the reasons they matched.
 @dataclass(frozen=True)
 class Candidate:
     values: tuple[Value, ...]
     reasons: tuple[str, ...]
 
 
+# What: One book's memberships before and after a merge.
 @dataclass(frozen=True)
 class BookChange:
     book_id: int
@@ -21,6 +32,7 @@ class BookChange:
     after: tuple[int, ...]
 
 
+# What: The complete preview of one merge.
 @dataclass(frozen=True)
 class MergePreview:
     field: str
@@ -29,16 +41,19 @@ class MergePreview:
     changes: tuple[BookChange, ...]
 
 
+# What: Case and whitespace folded key.
 def _fold(name):
     return " ".join(unicodedata.normalize("NFC", name).casefold().split())
 
 
+# What: Folded key that also ignores separator characters.
 def _separator_fold(name):
     return " ".join("".join(
         " " if c in "-‐‑–—_" else c for c in _fold(name)
     ).split())
 
 
+# What: True for names one small edit apart.
 def _one_edit(a, b):
     """One insertion, deletion, substitution or adjacent transposition."""
     if a == b or abs(len(a) - len(b)) > 1:
@@ -56,6 +71,7 @@ def _one_edit(a, b):
     )
 
 
+# What: Value id pairs that differ by one typo.
 def _typo_pairs(values):
     # Deletion signatures avoid comparing every name against every other name.
     # Limit to moderately sized names; short strings are too ambiguous.
@@ -79,6 +95,7 @@ def _typo_pairs(values):
     return seen
 
 
+# What: Author name with swapped first and last name.
 def _author_order(name):
     # Calibre stores a literal comma in an author name as a pipe.
     parts = _fold(name).replace("|", ",").split(",")
@@ -87,6 +104,7 @@ def _author_order(name):
     return _fold(name)
 
 
+# What: All duplicate candidates with their match reasons.
 def candidates(field, values, *, include_typos=False):
     """Return overlapping suggestions, never a canonical name or automatic merge."""
     values = tuple(index_values(field, values).values())
@@ -122,6 +140,7 @@ def candidates(field, values, *, include_typos=False):
 
 
 
+# What: The before/after book memberships for one merge.
 def preview_merge(field, values, target_id, source_ids):
     """Preview merging existing IDs; preserve unrelated metadata memberships.
 

@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Search visible books and prepare explicit series assignments."""
+"""Search visible books and prepare explicit series assignments.
+
+What: The planning side of the tool: build the book rows for review
+      and turn a confirmed selection into a concrete plan.
+When: Runs when the admin searches, previews or confirms.
+How:  Works on plain data from the shared search; no database or
+      Calibre access here, so the logic stays testable.
+Where: metadata_tools/mass_assign_series; called by routes.py and
+       the native script.
+"""
 
 from dataclasses import dataclass
 from math import isfinite
@@ -8,6 +17,7 @@ from ..shared.search import SearchGroup, search, selection
 from ..shared.values import fold
 
 
+# What: One matching book with its current series and index.
 @dataclass(frozen=True)
 class BookRow:
     id: int
@@ -17,6 +27,7 @@ class BookRow:
     series_index: float
 
 
+# What: One row per matching book, with current metadata.
 def book_rows(groups, titles, authors, series, indices):
     """Show every matching book once, with its current metadata for review."""
     ids = {bid for group in groups for bid in group.books}
@@ -32,6 +43,7 @@ def book_rows(groups, titles, authors, series, indices):
                  for bid in sorted(ids, key=lambda bid: (titles[bid].casefold(), bid)))
 
 
+# What: One clean series name, matching an existing spelling.
 def target_name(target, names):
     """Reuse the exact existing spelling; reject ambiguous case variants."""
     if (not isinstance(target, str) or not target.strip() or target != target.strip()
@@ -43,6 +55,7 @@ def target_name(target, names):
     return target
 
 
+# What: The change set: which books get which series and index.
 def plan_assignment(selected, books, target, mode, names):
     """Assign one series per book without changing its series index."""
     if mode not in ("add", "replace"):

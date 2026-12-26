@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shared metadata values, matching and input validation."""
+"""Shared metadata values, matching and input validation.
+
+What: The Value record plus the helpers every tool uses to check
+      fields, validate ids and match names in searches.
+When: Used at every search, preview and merge, and by the web forms
+      to validate submitted identifiers.
+How:  Pure functions on plain data, no database access; searches run
+      in one of three modes (contains, exact, like).
+Where: metadata_tools/shared; imported by all three tools.
+"""
 
 from dataclasses import dataclass
 from fnmatch import translate
@@ -9,6 +18,7 @@ import unicodedata
 FIELDS = ("tags", "authors", "series", "publishers")
 
 
+# What: One metadata value: id, name and its linked books.
 @dataclass(frozen=True)
 class Value:
     id: int
@@ -16,12 +26,14 @@ class Value:
     books: tuple[int, ...]
 
 
+# What: Rejects unknown metadata fields early.
 def field_name(value):
     if value not in FIELDS:
         raise ValueError("Unsupported metadata field")
     return value
 
 
+# What: Accepts only plain digit strings in a safe range.
 def positive_id(value):
     if not isinstance(value, str) or not value.isascii() or not value.isdecimal():
         raise ValueError("Invalid identifier")
@@ -30,6 +42,7 @@ def positive_id(value):
     return int(value)
 
 
+# What: Case-insensitive key that ignores accents and spacing.
 def fold(name):
     # Adapted from NextGen cps/services/value_map.py: fold().
     text = unicodedata.normalize("NFKD", name or "")
@@ -37,6 +50,7 @@ def fold(name):
     return " ".join(text.casefold().split())
 
 
+# What: Values indexed by id, rejecting duplicates.
 def index_values(field, values):
     if field not in FIELDS:
         raise ValueError("Unsupported metadata field")
@@ -48,6 +62,7 @@ def index_values(field, values):
     return result
 
 
+# What: The values whose names match the query lines.
 def search_values(field, values, mode, query):
     """Match visible category names; each nonempty line is an alternative."""
     if mode not in ("contains", "exact", "like"):

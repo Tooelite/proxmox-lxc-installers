@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pure validation of guessed series numbers against fresh library facts."""
+"""Pure validation of guessed series numbers against fresh library facts.
+
+What: The planning side: turn guessed numbers and fresh database
+      facts into a checked change set.
+When: Runs when the admin previews or confirms a guess.
+How:  Pure functions on plain data; every proposal is re-validated
+      against the current library state before journaling.
+Where: metadata_tools/guess_series_numbers; called by routes.py and
+       the native script.
+"""
 
 from math import isfinite
 
 from .extraction import Book, get_rule
 
 
+# What: Accepts only registered numbering rules.
 def rule_choice(rule_id):
     """Accept only registered rules; anything else is a bad request."""
     try:
@@ -15,6 +25,7 @@ def rule_choice(rule_id):
     return rule_id
 
 
+# What: One stored index as float; unusable becomes nan.
 def _as_index(value):
     """Coerce one stored index to float; anything unusable becomes nan."""
     try:
@@ -24,6 +35,7 @@ def _as_index(value):
     return index if isfinite(index) else float("nan")
 
 
+# What: Extraction books from visible rows, ignoring unknown ids.
 def visible_books(rows, series_values):
     """Build extraction books from visible rows; ignore unknown linked ids."""
     titles = {bid: title for bid, title, _ in rows}
@@ -37,6 +49,7 @@ def visible_books(rows, series_values):
                  for bid, title, index in sorted(rows))
 
 
+# What: The checked change set for the chosen proposals.
 def plan_guess(result, books, rule_id, library):
     """Validate every proposal against fresh database facts before journaling."""
     rule_choice(rule_id)
@@ -66,6 +79,7 @@ def plan_guess(result, books, rule_id, library):
             "books": changes}
 
 
+# What: Whole numbers without a trailing .0.
 def format_index(value):
     """Render whole series numbers without a trailing .0."""
     try:

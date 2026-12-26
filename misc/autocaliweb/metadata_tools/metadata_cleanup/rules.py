@@ -1,9 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""NextGen-style incoming value maps, independent of merge history."""
+"""NextGen-style incoming value maps, independent of merge history.
+
+What: The saved mappings: validation, lookup and the batch plans
+      built from rules or from selected categories.
+When: Used by the ingest hook, the rule editor and the batch tools.
+How:  Folded keys map incoming spellings to one canonical target;
+      plans stay pure data until the native script writes them.
+Where: metadata_tools/metadata_cleanup; used by acw.py, merge.py and
+       the native script.
+"""
 
 from ..shared.values import FIELDS, fold
 
 
+# What: Checks a rule list for one field before storing it.
 def clean_rules(field, rules):
     """Validate one-target mappings using NextGen's folded incoming keys."""
     if field not in FIELDS or not isinstance(rules, list):
@@ -32,6 +42,7 @@ def clean_rules(field, rules):
     return [list(pair) for pair in rules]
 
 
+# What: Lookup table from incoming and canonical keys to targets.
 def _lookup(rules, protected=()):
     """Find both incoming spelling variants and the canonical target itself."""
     protected = {fold(value) for value in protected}
@@ -45,6 +56,7 @@ def _lookup(rules, protected=()):
     return {**canonical, **incoming}
 
 
+# What: Applies the lookup to one list of values.
 def map_values(values, rules, protected=()):
     """One lookup per incoming value, just like NextGen's ValueMap."""
     lookup = _lookup(rules, protected)
@@ -56,6 +68,7 @@ def map_values(values, rules, protected=()):
     return out
 
 
+# What: Rules after a merge, with the new target.
 def merge_rules(field, current, sources, target):
     """The newly confirmed target supersedes old rules for merged categories."""
     selected = {fold(value) for value in (*sources, target)}
@@ -70,6 +83,7 @@ def merge_rules(field, current, sources, target):
     return clean_rules(field, list(result.values()))
 
 
+# What: The batch plan for all saved rules of one field.
 def plan_changes(field, values, rules):
     """Plan all saved mappings for one field, without writing library data."""
     names = {v.id: v.name.replace("|", ",") if field == "authors" else v.name
@@ -85,6 +99,7 @@ def plan_changes(field, values, rules):
     return _plan_batch(values, names, mapped, groups)
 
 
+# What: The batch plan for explicitly selected categories.
 def plan_selected_changes(field, values, selections):
     """Plan explicit category IDs, without matching or storing incoming rules."""
     names = {v.id: v.name.replace("|", ",") if field == "authors" else v.name
@@ -124,6 +139,7 @@ def plan_selected_changes(field, values, selections):
     return _plan_batch(values, names, mapped, {name: sorted(ids) for name, ids in groups.items()})
 
 
+# What: The shared batch plan behind both planning paths.
 def _plan_batch(values, names, mapped, groups):
     """Build the same native batch plan for saved rules or selected IDs."""
     selected = {i for ids in groups.values() for i in ids}

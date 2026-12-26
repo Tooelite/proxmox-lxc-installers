@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adapt NextGen's reviewed change-set workflow to ACW's Calibre binaries."""
+"""Adapt NextGen's reviewed change-set workflow to ACW's Calibre binaries.
+
+What: The planning and running layer: turn previews, saved rules and
+      selections into checked change sets, and hand them to the
+      native Calibre script.
+When: Runs when an admin previews or confirms, and on ingest.
+How:  Re-validates every plan against the full library, checks book
+      access and protected tags, then starts the native runner.
+Where: metadata_tools/metadata_cleanup/merge.py; called by routes.py.
+"""
 
 import json
 from pathlib import Path
@@ -12,6 +21,7 @@ from .journal import Journal
 from .rules import fold, plan_changes, plan_selected_changes
 
 
+# What: A single merge as a checked, undoable change set.
 def plan_merge(preview, calibre, db, protected=frozenset()):
     """Check the full library against the visible preview before saving it."""
     session = calibre.session
@@ -41,6 +51,7 @@ def plan_merge(preview, calibre, db, protected=frozenset()):
             "books": books, "target_books": list(full.target.books)}
 
 
+# What: The batch change set for one field's saved rules.
 def plan_saved_rules(field, calibre, db, journal, protected=frozenset()):
     """Build a reviewed batch for one field and verify access to its books."""
     session = calibre.session
@@ -51,6 +62,7 @@ def plan_saved_rules(field, calibre, db, journal, protected=frozenset()):
     return dict(_validate_batch(field, plan, calibre, db, protected), rules=rules)
 
 
+# What: The batch change set for selected categories.
 def plan_selected_batch(field, selections, calibre, db, protected=frozenset()):
     """Use the same batch engine for selected category IDs, independent of rules."""
     values, _ = read_visible_session(field, calibre, db, restrict=False)
@@ -58,6 +70,7 @@ def plan_selected_batch(field, selections, calibre, db, protected=frozenset()):
     return _validate_batch(field, plan, calibre, db, protected)
 
 
+# What: Common batch checks: access, identities, library.
 def _validate_batch(field, plan, calibre, db, protected):
     session = calibre.session
     if not plan["books"]:
@@ -76,6 +89,7 @@ def _validate_batch(field, plan, calibre, db, protected):
     return dict(plan, field=field, library=library_id(session, db))
 
 
+# What: Applies or undoes a saved change set via native Calibre.
 def run_operation(action, record_id, actor, calibre, db, config, journal,
                   protected=frozenset(), remember=False, exclude=()):
     """Check the request, then hand the saved change set to native Calibre."""
@@ -129,6 +143,7 @@ def run_operation(action, record_id, actor, calibre, db, config, journal,
         raise
 
 
+# What: Applies saved mappings to one imported book.
 def apply_ingest_rules(book_id, config, ub, settings_path, library, env):
     """Call the same native adapter for an imported book, if rules exist."""
     from .acw import protected_tags
@@ -142,6 +157,7 @@ def apply_ingest_rules(book_id, config, ub, settings_path, library, env):
         print(f"[metadata-cleanup] {result.stdout.strip()}", flush=True)
 
 
+# What: One call of the native script with its arguments.
 def _run_native(action, record_id, config, journal, library=None, env=None, extra=()):
     return run_native(config, Path(__file__).with_name("native.py"), action,
                       journal.directory, record_id, library=library, env=env, extra=extra)
