@@ -1,3 +1,17 @@
+"""Tests for the bootstrap script install.sh.
+
+What: Checks the outer installer shell script: download of the addon
+      archive, the LXC and service checks before anything happens,
+      and how failures leave no half-installed addon behind.
+When: Runs with the local regression suite, after every change to
+      install.sh or to this suite.
+How:  Every test builds a fake installation with a prepared addon
+      archive and stub binaries for curl, systemctl and
+      systemd-detect-virt, runs the real script, and checks the exit
+      code, the output and the file system.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       runs without a real container (the stubs fake the LXC checks).
+"""
 import io
 import os
 from pathlib import Path
@@ -11,7 +25,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / "install.sh"
 
 
 class BootstrapTest(unittest.TestCase):
+    # What: Suite for install.sh, the script a container runs once to
+    #      install the addon from the fork archive.
+
     def setUp(self):
+        # How: A fake ACW checkout with the release marker and the
+        #      core files, a prepared addon archive, and stub
+        #      binaries; the environment points the script at all of
+        #      them.
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -27,6 +48,10 @@ class BootstrapTest(unittest.TestCase):
         self.setup_commands()
 
     def write_archive(self, revision):
+        # What: Build the addon archive that the stub curl "downloads";
+        #      the module marker shows which revision the archive
+        #      carries. The installer inside the archive only prints
+        #      its arguments (or fails on request) instead of patching.
         with tarfile.open(self.archive, "w:gz") as archive:
             for name, content in {"install.py": """import os, sys
 print('ARGS', *sys.argv[1:])
@@ -45,6 +70,10 @@ if sys.argv[1] == 'status' and os.getenv('TEST_NO_STATUS') == '1':
                 info.size = len(raw)
                 archive.addfile(info, io.BytesIO(raw))
     def setup_commands(self):
+        # What: Stub binaries for everything the script calls: curl
+        #      copies the prepared archive (or fails on request),
+        #      systemctl answers for the three ACW services, and the
+        #      virt stub claims to be inside an LXC (or not).
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         curl = bin_dir / "curl"
@@ -79,10 +108,14 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
                     "TEST_VIRT": "lxc"}
 
     def invoke(self, *args):
+        # What: Run the real install.sh with the prepared environment.
         return subprocess.run(["bash", str(SCRIPT), *args], env=self.env,
                               capture_output=True, text=True)
 
     def test_standard_oneliner_no_arguments(self):
+        # What: The one-liner form (script text piped to bash) applies
+        #      the addon with the three services, without a status
+        #      call first.
         self.env["TEST_NO_STATUS"] = "1"
         result = subprocess.run(["bash", "-c", SCRIPT.read_text()], env=self.env,
                                 capture_output=True, text=True)
@@ -90,6 +123,8 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertIn(f"ARGS apply --root {self.acw} --service autocaliweb.service --service acw-ingest-service.service --service metadata-change-detector.service", result.stdout)
 
     def test_maintenance_commands_need_no_service_arguments(self):
+        # What: The plain actions (apply, revert) stop and restore the
+        #      main service on their own; status asks nothing.
         for action in ("apply", "revert"):
             result = self.invoke(action)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -99,6 +134,9 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertNotIn("--service", result.stdout)
 
     def test_download_and_forward(self):
+        # What: The script downloads the addon archive, unpacks
+        #      install.py and forwards its arguments; a failed later
+        #      download falls back to the already present copy.
         result = self.invoke("apply", "--offline")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("ARGS apply --offline", result.stdout)
@@ -109,6 +147,8 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertIn("ARGS revert --offline", result.stdout)
 
     def test_reject_host_vm_and_other_containers_before_download(self):
+        # What: Outside an LXC (bare host, docker, kvm) the script
+        #      refuses before it downloads anything.
         for virt in ("none", "docker", "kvm", "container-other"):
             with self.subTest(virt=virt):
                 self.env["TEST_VIRT"] = virt
@@ -118,6 +158,8 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
                 self.assertFalse(self.addon.exists())
 
     def test_reject_lxc_without_acw(self):
+        # What: Inside an LXC without a native ACW installation the
+        #      script refuses and downloads nothing.
         (self.acw / "cps.py").unlink()
         result = self.invoke("apply", "--offline")
         self.assertNotEqual(result.returncode, 0)
@@ -125,6 +167,9 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertFalse(self.addon.exists())
 
     def test_reject_default_without_native_service(self):
+        # What: Without the native autocaliweb.service the default
+        #      apply refuses, because there is nothing to stop and
+        #      restart safely.
         self.env["TEST_MAIN_UNIT"] = "not-found"
         result = self.invoke()
         self.assertNotEqual(result.returncode, 0)
@@ -132,17 +177,23 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertFalse(self.addon.exists())
 
     def test_explicit_root_takes_precedence(self):
+        # What: A --root argument wins over the environment variable,
+        #      even when the variable points nowhere.
         self.env["ACW_ROOT"] = str(self.root / "missing")
         result = self.invoke("apply", "--offline", "--root", str(self.acw))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("ARGS apply --offline --root", result.stdout)
 
     def test_lxc_libvirt_is_accepted(self):
+        # What: lxc-libvirt counts as a supported container type.
         self.env["TEST_VIRT"] = "lxc-libvirt"
         result = self.invoke("apply", "--offline")
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_incompatible_pin_refuses_to_install_addon(self):
+        # What: If the installer inside the archive reports an
+        #      unsupported release, the script refuses and leaves no
+        #      addon and no temporary files behind.
         self.env["TEST_UNSUPPORTED"] = "1"
         result = self.invoke("apply", "--offline")
         self.assertNotEqual(result.returncode, 0)
@@ -151,22 +202,30 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertEqual(list(self.root.glob(".metadata-cleanup-*")), [])
 
     def test_failed_download_leaves_no_addon(self):
+        # What: A failed download leaves nothing behind.
         self.env["FAIL_DOWNLOAD"] = "1"
         self.assertNotEqual(self.invoke("apply", "--offline").returncode, 0)
         self.assertFalse(self.addon.exists())
         self.assertEqual(list(self.root.glob(".metadata-cleanup-*")), [])
 
     def test_existing_unrelated_directory_is_not_overwritten(self):
+        # What: An addon directory that exists but is not ours is
+        #      never overwritten.
         self.addon.mkdir()
         (self.addon / "keep").write_text("unchanged")
         self.assertNotEqual(self.invoke("apply", "--offline").returncode, 0)
         self.assertEqual((self.addon / "keep").read_text(), "unchanged")
 
     def test_invalid_action_does_not_download(self):
+        # What: An unknown action is rejected before any download.
         self.assertNotEqual(self.invoke("invalid").returncode, 0)
         self.assertFalse(self.addon.exists())
 
     def test_upgrade_from_legacy_checkout(self):
+        # What: An addon from the old layout (directory named
+        #      metadata_cleanup) is recognized, passed as
+        #      --previous-module to the installer and replaced cleanly
+        #      by the new layout.
         self.assertEqual(self.invoke("apply", "--offline").returncode, 0)
         legacy = self.addon / "metadata_cleanup"
         (self.addon / "metadata_tools").rename(legacy)
@@ -179,6 +238,9 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertEqual((self.addon / "metadata_tools/__init__.py").read_text(), "updated")
 
     def test_apply_refreshes_catalog_and_preserves_previous_on_failure(self):
+        # What: Every apply refreshes the addon from the archive; if
+        #      the download or the installer fails on the way, the
+        #      previous addon stays completely intact.
         self.assertEqual(self.invoke("apply", "--offline").returncode, 0)
         module = self.addon / "metadata_tools/__init__.py"
         self.assertEqual(module.read_text(), "initial")
@@ -197,6 +259,8 @@ if [[ ${TEST_VIRT:-lxc} == none ]]; then exit 1; fi
         self.assertEqual(module.read_text(), "updated")
 
     def test_missing_release_marker(self):
+        # What: A missing ACW_RELEASE marker is rejected before
+        #      anything is installed.
         (self.acw / "ACW_RELEASE").unlink()
         result = self.invoke("apply", "--offline")
         self.assertNotEqual(result.returncode, 0)

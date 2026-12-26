@@ -1,3 +1,16 @@
+"""Tests for the native apply and undo step of Guess Series Numbers.
+
+What: Checks how a confirmed guess is written through the Calibre
+      cache: the roundtrip with exclusions, every preflight rejection
+      of stale data, and how partial failures are recorded.
+When: Runs with the local regression suite, after every change to the
+      guess native module or to this suite.
+How:  A small fake cache stands in for the real Calibre one; it
+      records every write, and each test applies or undoes a record
+      and checks the cache, the journal, or the expected error.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       runs without a live Calibre installation.
+"""
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +23,11 @@ from metadata_tools.guess_series_numbers.native import execute
 class Cache:
     """Small contract double for the native series index setter."""
 
+    # What: Minimal Calibre cache double: three books, two series,
+    #      stored indices, and a list that records every write.
+    # Where: Only this suite uses it; it follows the call surface the
+    #        native module expects from the real cache.
+
     library_id = "library"
 
     def __init__(self):
@@ -19,12 +37,14 @@ class Cache:
         self.writes = []
 
     def field_for(self, field, bid):
+        # What: Return the stored uuid or series index of one book.
         if field == "uuid":
             return f"u{bid}"
         assert field == "series_index"
         return self.indices[bid]
 
     def field_ids_for(self, field, bid):
+        # What: Return the item ids of a book's series names.
         return tuple(self.get_item_id(field, name) for name in self.series[bid])
 
     def get_item_name(self, field, item):
@@ -41,9 +61,11 @@ class Cache:
         return ()
 
     def reload_from_db(self):
+        # What: No-op; the real cache reloads from the database here.
         pass
 
     def set_field(self, field, values, allow_case_change=True):
+        # What: Record and apply one series index write.
         assert field == "series_index"
         self.writes.append(dict(values))
         self.indices.update(values)
@@ -51,13 +73,20 @@ class Cache:
 
 
 class GuessNativeTest(unittest.TestCase):
+    # What: Suite for execute(), the only entry point the routes use
+    #      for apply and undo.
+
     def setUp(self):
+        # How: A fresh journal directory and cache per test, so no
+        #      state leaks between tests.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.journal = GuessJournal(Path(temp.name))
         self.cache = Cache()
 
     def propose(self, changes):
+        # What: Helper that builds and records a guess plan from the
+        #      current cache state (uuid, series, old and new index).
         plan = {"field": "series_index", "rule": "trailing_number",
                 "library": "library",
                 "books": {str(bid): {"uuid": f"u{bid}",
@@ -68,6 +97,9 @@ class GuessNativeTest(unittest.TestCase):
         return self.journal.propose(plan, "admin")
 
     def test_apply_undo_roundtrip(self):
+        # What: Apply writes the new indices and marks the record
+        #      applied with its book list; undo restores the old
+        #      indices and marks it undone.
         record = self.propose({1: 1.0, 2: 2.0})
         self.assertEqual(execute(self.cache, self.journal, record, "apply"), {1, 2})
         self.assertEqual(self.cache.indices, {1: 1.0, 2: 2.0, 3: 42.0})
@@ -78,6 +110,9 @@ class GuessNativeTest(unittest.TestCase):
         self.assertEqual(self.journal.read(record["id"])["state"], "undone")
 
     def test_apply_with_exclude_and_undo_only_applied(self):
+        # What: Excluded books stay untouched, undo only reverses what
+        #      was applied, and undo-time exclusions or a fully
+        #      excluded plan are rejected.
         record = self.propose({1: 1.0, 2: 2.0})
         execute(self.cache, self.journal, record, "apply", ["2"])
         self.assertEqual(self.cache.indices, {1: 1.0, 2: 1.5, 3: 42.0})
@@ -90,6 +125,9 @@ class GuessNativeTest(unittest.TestCase):
             execute(self.cache, self.journal, self.propose({3: 1.0}), "apply", ["3"])
 
     def test_preflight_rejects_identity_series_and_index_changes(self):
+        # What: Before any write, the stored uuid, series and index
+        #      are compared with the plan; any difference aborts the
+        #      apply with a preview-again error and writes nothing.
         record = self.propose({1: 1.0, 2: 2.0})
         with patch.object(self.cache, "field_for",
                           side_effect=lambda f, b: "x" if f == "uuid" else self.cache.indices[b]):
@@ -109,6 +147,8 @@ class GuessNativeTest(unittest.TestCase):
         self.assertFalse(self.cache.writes)
 
     def test_conflict_after_apply_blocks_undo(self):
+        # What: If an index changed after the apply, the undo is
+        #      refused instead of overwriting the newer value.
         record = self.propose({1: 1.0})
         execute(self.cache, self.journal, record, "apply")
         self.cache.indices[1] = 5.0
@@ -117,6 +157,9 @@ class GuessNativeTest(unittest.TestCase):
         self.assertEqual(len(self.cache.writes), 1)
 
     def test_rejects_foreign_plans(self):
+        # What: A plan for another field or another library, and an
+        #      undo of a record that was never applied, are all
+        #      rejected without any write.
         record = self.propose({1: 1.0})
         record["plan"]["field"] = "series"
         with self.assertRaisesRegex(ValueError, "Library identity changed"):
@@ -131,6 +174,9 @@ class GuessNativeTest(unittest.TestCase):
         self.assertFalse(self.cache.writes)
 
     def test_partial_failure_records_reloaded_indexes(self):
+        # What: If Calibre fails mid-apply, the cache is reloaded, the
+        #      metadata queue gets the touched books, and the record
+        #      stores the actual state of every book as "partial".
         record = self.propose({1: 1.0, 2: 2.0})
 
         def fail(*args, **kwargs):
@@ -153,6 +199,9 @@ class GuessNativeTest(unittest.TestCase):
         self.assertEqual(saved["results"]["2"]["actual_index"], 1.5)
 
     def test_failed_reload_does_not_report_unverified_indexes(self):
+        # What: If the reload after a failure also fails, the record
+        #      reports no actual indexes for the unverified books and
+        #      queues nothing; only the exclusion is recorded as known.
         record = self.propose({1: 1.0, 2: 2.0})
         with patch.object(self.cache, "set_field", side_effect=OSError("write failed")), \
                 patch.object(self.cache, "reload_from_db", side_effect=OSError("reload failed")), \
@@ -169,6 +218,8 @@ class GuessNativeTest(unittest.TestCase):
             self.assertIn("verify", saved["results"][key]["reason"])
 
     def test_failed_undo_reloads_and_reports_verified_changes(self):
+        # What: A failed undo also reloads and queues, and the partial
+        #      record stores the verified actual index of the book.
         record = self.propose({1: 1.0})
         execute(self.cache, self.journal, record, "apply")
 
@@ -188,6 +239,8 @@ class GuessNativeTest(unittest.TestCase):
         self.assertEqual(saved["results"]["1"]["actual_index"], 0.5)
 
     def test_separate_journal_and_shared_lock(self):
+        # What: Guess keeps its own journal directory; only the lock
+        #      file is shared with the other tools.
         record = self.propose({1: 1.0})
         self.assertFalse((self.journal.shared.directory / (record["id"] + ".json")).exists())
         self.assertTrue((self.journal.shared.directory / ".lock").exists())

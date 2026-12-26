@@ -1,4 +1,19 @@
-"""Runtime contract tests; run in an ACW virtual environment."""
+"""Runtime contract tests for the metadata cleanup web pages.
+
+What: Checks the cleanup feature the way it runs in ACW: the database
+      query for visible metadata and the admin pages (auth, CSRF,
+      previews, merge history, mass assignment).
+When: Runs inside an ACW virtual environment with SQLAlchemy, Flask,
+      Babel and WTF-Forms installed; without them the affected tests
+      are skipped. One test also needs Node.js.
+How:  SessionTest builds a small SQLite database and checks the query
+      for visible metadata. RouteTest builds a real Flask app, loads
+      the actual routes and templates, and replaces only the Calibre
+      database and the permission checks with fakes.
+Where: The code under test lives in misc/autocaliweb/metadata_tools;
+       the pages are served under /admin/metadata-cleanup and
+       /admin/mass-assign-series.
+"""
 import importlib.util
 import json
 from pathlib import Path
@@ -31,7 +46,11 @@ except ImportError:
 
 @unittest.skipIf(sa is None, "SQLAlchemy not installed (run in ACW venv)")
 class SessionTest(unittest.TestCase):
+    # What: Checks the SQL query that reads the visible metadata
+    #      values from the Calibre database.
     def test_visible_library_query_all_fields(self):
+    # What: read_visible_session returns only values that belong to
+    #      at least one visible book, for all four metadata fields.
         base = declarative_base()
         class Books(base):
             __tablename__ = "books"
@@ -82,7 +101,16 @@ class SessionTest(unittest.TestCase):
 
 @unittest.skipIf(Flask is None, "Flask/Babel/WTF not installed (run in ACW venv)")
 class RouteTest(unittest.TestCase):
+    # What: Suite for the admin web pages: it builds a real Flask
+    #      app around the actual cleanup routes and checks what a
+    #      browser would see (status codes, HTML, redirects).
     def setUp(self):
+        # How: Build a real Flask app with Babel and CSRF
+        #      protection, isolated templates, a fake "test_cps"
+        #      package in place of Calibre-Web, then load the
+        #      actual cleanup routes from metadata_tools and patch
+        #      only the data access (session, proposals, history,
+        #      rules).
         app = Flask(__name__)
         app.config["SECRET_KEY"] = "unit-test-secret"
         app.config["TESTING"] = True
@@ -162,10 +190,14 @@ class RouteTest(unittest.TestCase):
         self.url = "/admin/metadata-cleanup"
         self.admin = {"X-Test-Role": "admin"}
 
+    # What: The cleanup page is closed: no role gives 401, a normal user 403.
     def test_role_checks(self):
         self.assertEqual(self.client.get(self.url).status_code, 401)
         self.assertEqual(self.client.get(self.url, headers={"X-Test-Role": "user"}).status_code, 403)
 
+    # What: The admin page keeps the native Calibre-Web look: theme classes,
+    #      headings, buttons, and the disabled state of the batch
+    #      buttons when nothing is saved.
     def test_native_admin_layout(self):
         # The theme styles direct children of the admin grid differently from
         # bare headings and paragraphs in the main content column.
@@ -186,6 +218,8 @@ class RouteTest(unittest.TestCase):
         self.assertIn(b'value="preview_selected" disabled>Batch Merge Selected</button>', page.data)
         self.assertIn(b"Saved mappings for Tags: 0", page.data)
 
+    # What: A merge preview needs a CSRF token, HTML is escaped, and invalid
+    #      sources (unknown id, the target itself) are rejected.
     def test_preview_and_csrf(self):
         import re
         page = self.client.get(self.url, headers=self.admin)
@@ -205,6 +239,8 @@ class RouteTest(unittest.TestCase):
         data["sources"] = data["target"]
         self.assertEqual(self.client.post(self.url, headers=self.admin, data=data).status_code, 400)
 
+    # What: The candidate panel uses the native theme markup: panels, table
+    #      headers, aria labels and the merge and save buttons.
     def test_candidate_panel_matches_native_theme_selector(self):
         page = self.client.get(self.url, headers=self.admin)
         self.assertEqual(page.status_code, 200)
@@ -222,6 +258,7 @@ class RouteTest(unittest.TestCase):
         self.assertIn(b'type="submit" class="btn btn-default">Merge Existing Metadata</button>', page.data)
         self.assertIn(b'value="remember_group">Save Mappings Only</button>', page.data)
 
+    # What: For the authors field the panel is titled "Author Order".
     def test_author_order_heading(self):
         values = (Value(1, "Jason Dark", (1,)), Value(2, "Dark| Jason", (2,)))
         with patch.object(self.routes, "read_visible_session",
@@ -229,6 +266,9 @@ class RouteTest(unittest.TestCase):
             page = self.client.get(self.url + "?field=authors", headers=self.admin)
         self.assertIn(b'<h4 class="panel-title">Author Order</h4>', page.data)
 
+    # What: The inline script for selecting candidates runs correctly in
+    #      Node.js: checkboxes, disable logic, the batch payload
+    #      and the delete confirmation.
     @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
     def test_candidate_selection(self):
         page = self.client.get(self.url, headers=self.admin)
@@ -325,6 +365,8 @@ assert(deleteForm.submitted);
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    # What: A merge that cannot be undone asks for a clear confirmation
+    #      instead of the normal preview.
     def test_one_way_merge_confirmation(self):
         import re
         page = self.client.get(self.url, headers=self.admin)
@@ -339,6 +381,9 @@ assert(deleteForm.submitted);
         self.assertIn(b'<p role="alert"><strong><span class="glyphicon glyphicon-warning-sign"', page.data)
         self.assertNotIn(b'class="alert alert-warning"', page.data)
 
+    # What: Saved rules enable the "Apply Saved Mappings" button, and the
+    #      batch preview shows a confirmable plan that is recorded
+    #      in the journal.
     def test_saved_mappings_batch_preview(self):
         import re
         with patch.object(self.routes, "_rules", return_value=[("Sci-Fi", "Science Fiction")]):
@@ -366,6 +411,8 @@ assert(deleteForm.submitted);
             self.assertIn(b' name="record_id" value="batch"', page.data)
             journal.return_value.propose.assert_called_once_with(batch, "1")
 
+    # What: "Batch Merge Selected" plans only from the marked checkboxes,
+    #      not from saved rules, and needs at least two groups.
     def test_selected_batch_preview_independent_of_rules(self):
         values = (Value(1, "Sci-Fi", (1,)), Value(2, "Sci Fi", (2,)),
                   Value(3, "Crime-Fiction", (3,)), Value(4, "Crime Fiction", (4,)))
@@ -405,6 +452,8 @@ assert(deleteForm.submitted);
             self.assertIn(b"Select at least two candidate groups", page.data)
             planner.assert_not_called()
 
+    # What: Analyze always shows the automatic groups, while search counts
+    #      matches over all visible values in every mode.
     def test_analyze_and_search_are_independent(self):
         values = (Value(1, "Jason Dark", (1,)), Value(2, "Dark| Jason", (2,)),
                   Value(3, "J. Dark", (3,)), Value(4, "Jasn Dark", (4,)),
@@ -434,6 +483,8 @@ assert(deleteForm.submitted);
             self.assertIn(b'name="action" value="search">Search', page.data)
             self.assertIn(b'name="action" value="analyze">Analyze', page.data)
 
+    # What: The Reset link clears field, typo mode, search mode and query
+    #      back to the start state.
     def test_reset_restores_initial_state(self):
         page = self.client.get(self.url, headers=self.admin, query_string={
             "field": "publishers", "typos": "1", "mode": "like", "query": "%Sci%"})
@@ -451,6 +502,9 @@ assert(deleteForm.submitted);
         self.assertIn(b"Candidate groups:", page.data)
         self.assertNotIn(b"Search matches:", page.data)
 
+    # What: A manual search shows its matches, a merge preview keeps the
+    #      search in the links, and applying returns to the same
+    #      search.
     def test_manual_search_preview_and_redirect(self):
         values = (Value(1, "Jason Dark", (1,)), Value(2, "Dark| Jason", (2,)),
                   Value(3, "Unrelated Author", (3,)))
@@ -484,6 +538,8 @@ assert(deleteForm.submitted);
             page = self.client.get(self.url, headers=self.admin, query_string=dict(query, query="%nothing%"))
             self.assertIn(b"No matching metadata values", page.data)
 
+    # What: "Save Mappings Only" stores the group as a rule and performs
+    #      no merge.
     def test_save_candidate_without_merging(self):
         import re
         import tempfile
@@ -504,6 +560,8 @@ assert(deleteForm.submitted);
                 self.assertEqual(journal.read_rules("lib")["tags"], [["Sci Fi", "Sci-Fi"]])
                 run.assert_not_called()
 
+    # What: A custom keep value gives a preview without exclusions, and the
+    #      same group can be stored as a rule without merging.
     def test_custom_keep_preview_and_mapping_only(self):
         from metadata_tools.metadata_cleanup.journal import Journal
         page = self.client.get(self.url, headers=self.admin)
@@ -537,9 +595,13 @@ assert(deleteForm.submitted);
                                       [["Sci-Fi", "Science Fiction"], ["Sci Fi", "Science Fiction"]])
                 run.assert_not_called()
 
+    # What: An unknown field is rejected with 400.
     def test_invalid_field(self):
         self.assertEqual(self.client.get(self.url + "?field=invalid", headers=self.admin).status_code, 400)
 
+    # What: Apply and undo only run for admins with a CSRF token, pass the
+    #      remember flag and record id, and always redirect back,
+    #      even when the operation fails.
     def test_apply_and_undo_require_admin_and_csrf(self):
         import re
         page = self.client.get(self.url, headers=self.admin)
@@ -573,6 +635,9 @@ assert(deleteForm.submitted);
                     self.assertEqual(result.status_code, 302)
                     self.assertEqual(result.location, self.url + "?field=authors&typos=1")
 
+    # What: The rule editor saves, updates and removes rules, rejects
+    #      duplicates and protected values, and needs admin plus
+    #      CSRF.
     def test_rule_editor_auth_csrf_and_validation(self):
         import re
         import tempfile
@@ -602,6 +667,8 @@ assert(deleteForm.submitted);
                 self.client.post(url, headers=self.admin, data=dict(data, old_source="A", old_target="C", action="remove"))
                 self.assertEqual(journal.read_rules("lib")["tags"], [])
 
+    # What: Deleting a history record needs POST, admin and CSRF, and only
+    #      works when the actor can see all affected books.
     def test_delete_history_post_and_access(self):
         import tempfile
         from metadata_tools.metadata_cleanup.journal import Journal
@@ -635,6 +702,8 @@ assert(deleteForm.submitted);
                 self.assertEqual(journal.read_rules("lib")["tags"], [["A", "B"]])
                 run.assert_not_called()
 
+    # What: Clearing history removes only applied records, keeps pending
+    #      ones, and works the same way on both admin pages.
     def test_clear_history_post_and_access_for_both_blueprints(self):
         import tempfile
         from metadata_tools.metadata_cleanup.journal import Journal
@@ -671,6 +740,8 @@ assert(deleteForm.submitted);
                             journal.read(record["id"])
                         self.assertEqual(journal.read(pending["id"]), pending)
 
+    # What: Batch history entries escape HTML and show both the previewed
+    #      and the actual values after a partial failure.
     def test_batch_history_shows_reviewed_and_actual_values(self):
         record = {"id": "test", "created": "2026-01-01", "state": "partial",
                   "plan": {"field": "tags", "groups": {"Target": [1]},
@@ -683,6 +754,8 @@ assert(deleteForm.submitted);
         self.assertIn(b"After (preview): Target", page.data)
         self.assertIn(b"Actual: Other", page.data)
 
+    # What: The history section offers undo and, for applied records, the
+    #      delete and clear buttons with CSRF-safe forms.
     def test_history_template(self):
         record = {"id": "test", "created": "2026-01-01", "state": "applied",
                   "plan": {"field": "tags", "target": 1, "entities": {"1": {"name": "Sci-Fi"}},
@@ -704,6 +777,9 @@ assert(deleteForm.submitted);
             page = self.client.get(self.url, headers=self.admin)
         self.assertNotIn(b'action="/admin/metadata-cleanup/history/delete', page.data)
 
+    # What: The mass assignment page: role checks, escaping, the preview
+    #      flow with the back button, CSRF on preview and apply,
+    #      and the form states in empty mode.
     def test_assignment_admin_search_preview_and_csrf(self):
         from test_cps.metadata_cleanup.mass_assign_series import routes
         from test_cps.metadata_cleanup.mass_assign_series.assignment import BookRow, SearchGroup

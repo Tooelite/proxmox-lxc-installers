@@ -1,4 +1,16 @@
-"""Contract tests for the Calibre API adapter (no database writes by addon)."""
+"""Contract tests for the Calibre API adapter (no database writes by addon).
+
+What: Checks the native merge engine of Metadata Cleanup: single and
+      batch merges, exclusions, remember, undo and every failure mode,
+      all against a simulated Calibre cache.
+When: Runs with the local regression suite, after every change to the
+      cleanup native module or to this suite.
+How:  A mocked cache imitates the Calibre rename and setter API and
+      records every write; each test proposes a record, runs execute,
+      and checks values, record states and results.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       runs without a live Calibre installation.
+"""
 from copy import deepcopy
 from pathlib import Path
 import tempfile
@@ -10,7 +22,14 @@ from metadata_tools.metadata_cleanup.native import execute, FIELDS
 
 
 class NativeTest(unittest.TestCase):
+    # What: Suite for execute(), the native merge engine used by the
+    #      cleanup routes.
+
     def setUp(self):
+        # How: A journal plus a mocked Calibre cache with two values
+    #      ("Sci-Fi" and "Sci Fi") and two books; the side effects
+    #      below imitate the real rename and setter behavior and
+    #      keep a live view of names and memberships.
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.journal = Journal(Path(tmp.name) / "history")
@@ -37,24 +56,32 @@ class NativeTest(unittest.TestCase):
         self.cache.set_field.side_effect = self.restore
 
     def rename(self, field, mapping, change_index):
+    # What: Simulated Calibre rename: the source value disappears,
+    #      its books move to the target.
         self.assertEqual(mapping, {2: "Sci-Fi"})
         self.assertFalse(change_index)
         self.members["1"] = [1]
         del self.names[2]
 
     def restore(self, field, values, allow_case_change=True):
+    # What: Simulated Calibre setter used by undo: re-creates the
+    #      removed value under a new id and relinks the book.
         if field in FIELDS.values():
             self.assertFalse(allow_case_change)
             self.names[3] = "Sci Fi"
             self.members["1"] = [3]
 
     def propose(self, field="tags"):
+    # What: Helper that proposes the standard single merge record
+    #      (target "Sci-Fi", source "Sci Fi", book 1).
         return self.journal.propose(
             {"field": field, "library": "library", "target": 1, "sources": [2],
              "entities": {"1": {"name": "Sci-Fi"}, "2": {"name": "Sci Fi"}},
              "books": {"1": {"uuid": "uuid-1", "before": [2], "after": [1]}},
              "target_books": [2]}, "admin")
 
+    # What: A new preview replaces the old, unconfirmed one; the old
+    #      record is removed instead of stacking up.
     def test_new_preview_replaces_old_unconfirmed_preview(self):
         old = self.propose()
         new = self.propose()
@@ -62,6 +89,8 @@ class NativeTest(unittest.TestCase):
             self.journal.read(old["id"])
         self.assertEqual(self.journal.read(new["id"])["state"], "proposed")
 
+    # What: While a native operation holds the journal lock, a new
+    #      preview waits and is saved only after the worker finished.
     def test_preview_waits_for_inflight_native_operation(self):
         from concurrent.futures import ThreadPoolExecutor, TimeoutError
         from threading import Event
@@ -83,6 +112,9 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(self.journal.read(old["id"])["state"], "applied")
         self.assertEqual(self.journal.read(new["id"])["state"], "proposed")
 
+    # What: Merge and undo work for every supported field through
+    #      the Calibre rename API; the record moves applied and
+    #      undone, and no rules are saved implicitly.
     def test_native_merge_and_undo_all_fields(self):
         for field in FIELDS:
             with self.subTest(field=field):
@@ -97,6 +129,8 @@ class NativeTest(unittest.TestCase):
                 self.assertEqual(self.members["1"], [3])
                 self.assertEqual(self.journal.read(record["id"])["state"], "undone")
 
+    # What: Only the explicit remember flag saves rules, and the
+    #      undo leaves the saved rules in place.
     def test_remember_is_explicit_and_independent_of_undo(self):
         record = self.propose()
         execute(self.cache, self.journal, record, "apply", [9, 0, 0], remember=True)
@@ -104,6 +138,9 @@ class NativeTest(unittest.TestCase):
         execute(self.cache, self.journal, record, "undo", [9, 0, 0])
         self.assertEqual(self.journal.read_rules("library"), {"tags": [["Sci Fi", "Sci-Fi"]]})
 
+    # What: Merging case-only duplicates keeps the selected
+    #      spelling and is marked not undoable; the undo refuses
+    #      and writes nothing.
     def test_case_only_merge_preserves_selected_spelling_without_undo(self):
         record = self.propose()
         record["plan"]["undoable"] = False
@@ -128,6 +165,8 @@ class NativeTest(unittest.TestCase):
             execute(self.cache, self.journal, record, "undo", [9, 0, 0])
         self.cache.set_field.assert_not_called()
 
+    # What: A stale preview (changed associations) or a value
+    #      carrying a link or note is rejected before any write.
     def test_reject_stale_preview_and_notes(self):
         record = self.propose()
         self.members["2"] = [2]
@@ -139,6 +178,8 @@ class NativeTest(unittest.TestCase):
             execute(self.cache, self.journal, record, "apply", [9, 0, 0])
         self.cache.rename_items.assert_not_called()
 
+    # What: If the before state cannot be saved to the journal,
+    #      nothing is written at all.
     def test_no_write_without_saved_before_state(self):
         record = self.propose()
         with patch.object(self.journal, "write", side_effect=OSError("disk full")):
@@ -146,6 +187,9 @@ class NativeTest(unittest.TestCase):
                 execute(self.cache, self.journal, record, "apply", [9, 0, 0])
         self.cache.rename_items.assert_not_called()
 
+    # What: The undo validates the metadata, not the Calibre
+    #      version: changed metadata refuses the undo, a newer
+    #      version alone does not.
     def test_undo_checks_metadata_not_version(self):
         record = self.propose()
         execute(self.cache, self.journal, record, "apply", [9, 0, 0])
@@ -157,6 +201,10 @@ class NativeTest(unittest.TestCase):
         execute(self.cache, self.journal, record, "undo", [9, 1, 0])
         self.assertEqual(self.journal.read(record["id"])["state"], "undone")
 
+    # What: A batch over saved rules: preview, apply, undo. A rule
+    #      set changed between preview and apply refuses the
+    #      apply; the undo restores every original value and
+    #      keeps the rules.
     def test_batch_saved_rules_preview_apply_undo(self):
         from metadata_tools.shared.values import Value
         from metadata_tools.metadata_cleanup.rules import plan_changes
@@ -219,6 +267,10 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(self.journal.read(record["id"])["state"], "undone")
 
     def batch_fixture(self, names, members, rules, field="tags"):
+    # What: Helper that builds a batch record from names, book
+    #      memberships and rules, with simulated Calibre rename
+    #      and restore behavior (including restriction to
+    #      selected books and case-insensitive lookups).
         from metadata_tools.shared.values import Value
         from metadata_tools.metadata_cleanup.rules import plan_changes
         self.names = dict(names)
@@ -263,6 +315,9 @@ class NativeTest(unittest.TestCase):
             book["uuid"] = f"uuid-{key}"
         return self.journal.propose(dict(plan, library="library", field=field, rules=rules), "admin")
 
+    # What: A selected batch: excluded books are skipped and stay
+    #      untouched, the undo restores the state, and no rules
+    #      are saved.
     def test_selected_batch_apply_exclude_undo_without_mappings(self):
         from metadata_tools.shared.values import Value
         from metadata_tools.metadata_cleanup.rules import plan_selected_changes
@@ -283,6 +338,8 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(sorted(self.names[i] for i in self.members["1"]), ["Crime Fiction", "Sci Fi"])
         self.assertEqual(self.journal.read_rules("library")["tags"], rules)
 
+    # What: A custom keep name (new or already existing) merges
+    #      and undoes cleanly, with and without saving rules.
     def test_custom_keep_merge_and_undo(self):
         from metadata_tools.shared.values import Value
         from metadata_tools.metadata_cleanup.rules import plan_selected_changes
@@ -306,6 +363,8 @@ class NativeTest(unittest.TestCase):
                     self.assertCountEqual(self.journal.read_rules("library")["tags"],
                                           [["Old", keep], ["Older", keep]] if remember else [])
 
+    # What: A category that appeared after the preview blocks the
+    #      apply; nothing is merged without a new review.
     def test_custom_keep_rechecks_collision_at_apply(self):
         from metadata_tools.shared.values import Value
         from metadata_tools.metadata_cleanup.rules import plan_selected_changes
@@ -321,6 +380,8 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(record["results"]["1"]["state"], "skipped")
         self.assertEqual(self.names, {1: "Old", 2: "New"})
 
+    # What: A batch with an exclusion and a pure case rename is
+    #      reversible; the excluded book keeps its value.
     def test_partial_batch_exclusion_and_reversible_recase(self):
         record = self.batch_fixture({1: "Sci-Fi", 2: "Science Fiction", 3: "thriller"},
                                     {"1": [1], "2": [1], "3": [2], "4": [3]},
@@ -334,6 +395,9 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(self.names[self.members["1"][0]], "Sci-Fi")
         self.assertEqual(self.names[self.members["4"][0]], "thriller")
 
+    # What: One failed group does not block the others: the
+    #      failed group reports the error, the applied groups
+    #      stay applied and undoable.
     def test_failed_group_does_not_block_independent_group(self):
         record = self.batch_fixture({1: "A", 2: "B", 3: "C"}, {"1": [1], "2": [2], "3": [3]},
                                     [["A", "A new"], ["B", "B new"], ["C", "C new"]])
@@ -351,6 +415,8 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(self.names[self.members["3"][0]], "C new")
         self.assertEqual(execute(self.cache, self.journal, record, "undo", [9, 0, 0]), {1, 3})
 
+    # What: A book shared unchanged between two groups does not
+    #      let one group's failure block the other.
     def test_unchanged_shared_book_does_not_connect_independent_groups(self):
         record = self.batch_fixture({1: "A", 2: "A new", 3: "B", 4: "B new"},
                                     {"1": [1], "2": [3], "3": [2, 4]},
@@ -366,6 +432,8 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(record["results"]["2"]["state"], "applied")
         self.assertEqual(self.members["3"], [2, 4])
 
+    # What: A deleted book is skipped, the rest is applied, and
+    #      the deleted book disappears from the visible history.
     def test_deleted_book_does_not_block_independent_group(self):
         record = self.batch_fixture({1: "A", 2: "B"}, {"1": [1], "2": [2]},
                                     [["A", "A new"], ["B", "B new"]])
@@ -378,6 +446,9 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(len(self.journal.list("library", "admin", {2}, {2})), 1)
         self.assertEqual(self.journal.list("library", "admin", {1, 2}, {2}), [])
 
+    # What: A failed native write reports the actual values of
+    #      books that changed before the failure, and continues
+    #      with the remaining groups.
     def test_partial_native_failure_reports_actual_and_continues(self):
         record = self.batch_fixture({1: "Old A", 2: "Old B", 3: "Independent"},
                                     {"1": [1], "2": [2], "3": [3]},
@@ -394,6 +465,8 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(record["results"]["2"]["state"], "failed")
         self.assertEqual(record["results"]["3"]["state"], "applied")
 
+    # What: A failed undo reports per book what was restored, what
+    #      failed, and what was already undone.
     def test_partial_undo_failure_reports_actual_and_continues(self):
         record = self.batch_fixture({1: "Old A", 2: "Old B", 3: "Independent"},
                                     {"1": [1], "2": [2], "3": [3]},
@@ -413,6 +486,9 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(record["results"]["2"]["actual"], ["A new"])
         self.assertEqual(record["results"]["3"]["state"], "undone")
 
+    # What: A later import that shares a re-cased category blocks
+    #      exactly that group's undo; the independent group still
+    #      undoes.
     def test_new_ingest_blocks_shared_recase_undo_but_not_other_group(self):
         record = self.batch_fixture({1: "thriller", 2: "Sci Fi", 3: "Science Fiction"},
                                     {"1": [1], "2": [2], "3": [3]},
@@ -429,6 +505,9 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(self.names[self.members["4"][0]], "Thriller")
         self.assertEqual(self.journal.read_rules("library")["tags"], updated)
 
+    # What: When a book keeps an unrelated legacy value (here
+    #      unusual whitespace), the merge is skipped instead of
+    #      normalizing that value away.
     def test_partial_merge_does_not_normalize_unrelated_legacy_values(self):
         record = self.batch_fixture({1: "A", 2: "A new", 3: "Other  Value"},
                                     {"1": [1, 3], "2": [1], "3": [2]},
@@ -440,6 +519,9 @@ class NativeTest(unittest.TestCase):
         self.cache.rename_items.assert_not_called()
         self.assertEqual(self.members["1"], [1, 3])
 
+    # What: A lossy native adapter (it would rewrite values)
+    #      blocks the undo before any write; the record stays
+    #      applied.
     def test_undo_rejects_lossy_native_setter_before_writing(self):
         record = self.propose()
         execute(self.cache, self.journal, record, "apply", [9, 21, 0])
@@ -449,6 +531,8 @@ class NativeTest(unittest.TestCase):
         self.cache.set_field.assert_not_called()
         self.assertEqual(self.journal.read(record["id"])["state"], "applied")
 
+    # What: Series merges keep literal bracket names and every
+    #      index, through apply, exclusion and undo.
     def test_partial_series_merge_and_undo_keep_literal_names_and_index(self):
         import re
         record = self.batch_fixture({1: "Cycle [2]", 2: "Cycle [3]"},
@@ -480,6 +564,8 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(self.names[self.members["1"][0]], "Cycle [2]")
         self.assertEqual(indices, {1: 4.5, 2: 7.0, 3: 2.0})
 
+    # What: A case change whose category is shared with an
+    #      excluded book is skipped entirely.
     def test_shared_case_change_skipped_if_owner_excluded(self):
         record = self.batch_fixture({1: "thriller"}, {"1": [1], "2": [1]}, [["thriller", "Thriller"]])
         self.assertEqual(execute(self.cache, self.journal, record, "apply", [9, 0, 0], exclude=[2]), set())
@@ -488,6 +574,13 @@ class NativeTest(unittest.TestCase):
 
 
 class LauncherTest(unittest.TestCase):
+    # What: Suite for run_operation(), the web-layer entry point that
+    #      rechecks visibility and ownership before the native
+    #      launcher runs.
+
+    # What: The launcher applies a batch that contains deleted
+    #      books (they are skipped), but refuses when a touched
+    #      book is restricted.
     def test_batch_launcher_distinguishes_deleted_and_restricted_books(self):
         try:
             from metadata_tools.metadata_cleanup.merge import run_operation
@@ -512,6 +605,9 @@ class LauncherTest(unittest.TestCase):
                     run_operation("apply", record["id"], "admin", calibre, None, config, journal)
                 run.assert_called_once()
 
+    # What: Direct merges recheck the target books against the
+    #      current visibility at apply and undo time; a refusal
+    #      touches no record.
     def test_direct_merge_rechecks_target_books_and_history(self):
         from metadata_tools.metadata_cleanup.merge import run_operation
         from types import SimpleNamespace
@@ -534,6 +630,9 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual(journal.list("lib", "admin", {1, 2}, {1}), [])
             self.assertEqual(len(journal.list("lib", "admin", {1, 2}, {1, 2})), 1)
 
+    # What: Only the change-set owner may run the operation; the
+    #      launcher uses the installed paths, rolls back the
+    #      session, and reports a native rejection.
     def test_native_paths_and_change_set_owner(self):
         try:
             from metadata_tools.metadata_cleanup.merge import run_operation

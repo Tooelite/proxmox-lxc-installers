@@ -1,3 +1,19 @@
+"""Tests for the inner installer install.py.
+
+What: Checks the patch engine of the addon installer: apply, revert and
+      the state classification of an installation, the update path for
+      a changed module, the in-place core repatch, and the service
+      handling around every operation.
+When: Runs with the local regression suite, after every change to
+      install.py or to this suite.
+How:  Every test builds a fake ACW tree with one core file, a patch
+      file and pin data generated on the fly, runs manage or
+      manage_services, and checks states, files and service calls.
+      Failures are simulated by making os.replace or the patch run
+      raise.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       runs without a real ACW checkout and without real services.
+"""
 import difflib
 import hashlib
 import json
@@ -12,11 +28,20 @@ from install import manage, manage_services, patch_state, require_lxc, service_s
 
 
 def sha(value):
+    # What: Small helper so pin hashes match the real lock format.
     return hashlib.sha256(value.encode()).hexdigest()
 
 
 class InstallTest(unittest.TestCase):
+    # What: Suite for manage(), manage_services() and patch_state(),
+    #      the three functions the status and apply paths rely on.
+
     def setUp(self):
+        # How: A fake ACW tree (one core file plus one untouched file
+        #      with equal before/after hashes), a project directory
+        #      with a tiny module and a matching patch plus pin. The
+        #      patch is generated with difflib, so no patch binary is
+        #      needed for most tests.
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name)
@@ -41,12 +66,16 @@ class InstallTest(unittest.TestCase):
         self.installed = self.root / "cps/metadata_cleanup"
 
     def run_action(self, action):
+        # What: Run manage with the prepared tree.
         return manage(self.root, action, self.pin, self.module, self.project)
 
     def state(self):
+        # What: Classify the prepared tree without changing it.
         return patch_state(self.root, self.pin, self.module)
 
     def test_idempotent(self):
+        # What: Apply and revert are idempotent: a second call reports
+        #      "unchanged" and changes nothing.
         self.assertEqual(self.state(), "unpatched")
         self.assertEqual(self.run_action("apply"), "applied")
         self.assertEqual(self.state(), "patched")
@@ -55,6 +84,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.run_action("revert"), "unchanged")
 
     def test_reapply_after_core_overwrite_with_module_leftover(self):
+        # What: If ACW was overwritten by a clean update (core back to
+        #      original, module still installed), apply recognizes
+        #      "reapply", patches again without touching the module,
+        #      and revert later removes the leftover module.
         self.run_action("apply")
         (self.root / self.name).write_text(self.original)
         self.assertEqual(self.state(), "reapply")
@@ -65,6 +98,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.state(), "unpatched")
 
     def test_reapply_after_clean_overwrite(self):
+        # What: After a fully clean overwrite (no module left), a
+        #      fresh apply works like a first install.
         self.run_action("apply")
         (self.root / self.name).write_text(self.original)
         shutil.rmtree(self.installed)
@@ -73,12 +108,17 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.state(), "patched")
 
     def test_mixed_and_unknown_core_state(self):
+        # What: A core file that matches neither pin side leaves the
+        #      tree "unsupported" or "inconsistent", and the installer
+        #      refuses instead of guessing.
         (self.root / self.name).write_text(self.changed)
         self.assertEqual(self.state(), "inconsistent")
         (self.root / self.name).write_text("unknown")
         self.assertEqual(self.state(), "unsupported")
 
     def test_require_lxc(self):
+        # What: Only lxc and lxc-libvirt pass the container check;
+        #      docker, kvm and no container are rejected.
         from types import SimpleNamespace
         for detected, code in [("lxc", 0), ("lxc-libvirt", 0)]:
             with patch("install.subprocess.run", return_value=SimpleNamespace(stdout=detected, returncode=code)):
@@ -88,6 +128,9 @@ class InstallTest(unittest.TestCase):
                 require_lxc()
 
     def test_service_lifecycle_and_idempotency(self):
+        # What: Services stop before the change and start again after;
+        #      an already inactive service is never touched, and an
+        #      "unchanged" operation touches no service at all.
         units = ["acw.service", "worker.service", "inactive.service"]
         states = {unit: "active" for unit in units[:2]}
         states[units[2]] = "inactive"
@@ -106,6 +149,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(states[units[2]], "inactive")
 
     def test_unstable_service_reports_actual_state(self):
+        # What: A service not in a stable state (here "activating")
+        #      is reported with its exact states instead of being
+        #      guessed.
         from types import SimpleNamespace
         with patch("install.subprocess.run", return_value=SimpleNamespace(
                 stdout="LoadState=loaded\nActiveState=activating\n")):
@@ -113,6 +159,8 @@ class InstallTest(unittest.TestCase):
                 service_state("autocaliweb.service")
 
     def test_service_restored_on_safe_failure(self):
+        # What: If the operation fails while the state is unchanged,
+        #      the previously active services are started again.
         with patch("install.service_state", side_effect=["active", "inactive"]), \
                 patch("install.service_command") as call, \
                 patch("install.manage", side_effect=OSError("patch failed")):
@@ -123,6 +171,8 @@ class InstallTest(unittest.TestCase):
                              [("stop", ("acw.service",)), ("start", ("acw.service",))])
 
     def test_service_untouched_on_unsupported_version(self):
+        # What: An unsupported or inconsistent installation is
+        #      rejected before any service is even inspected.
         (self.root / self.name).write_text("different")
         with patch("install.service_command") as call, \
                 patch("install.service_state") as state:
@@ -133,6 +183,8 @@ class InstallTest(unittest.TestCase):
             state.assert_not_called()
 
     def test_roundtrip(self):
+        # What: Apply patches the core and installs the module; revert
+        #      restores the original core and removes the module.
         self.run_action("apply")
         self.assertEqual((self.root / self.name).read_text(), self.changed)
         self.assertEqual((self.installed / "__init__.py").read_text(), "# module\n")
@@ -141,6 +193,9 @@ class InstallTest(unittest.TestCase):
         self.assertFalse(self.installed.exists())
 
     def test_version_mismatch_and_modified_install(self):
+        # What: A core file that does not match the pin refuses the
+        #      apply, and a locally modified installed module refuses
+        #      the revert; nothing is overwritten in either case.
         (self.root / "cps/untouched.py").write_text("different\n")
         with self.assertRaises(ValueError):
             self.run_action("apply")
@@ -153,6 +208,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.root / self.name).read_text(), self.changed)
 
     def test_failed_replace_restores_module_state(self):
+        # What: If the core file replacement fails mid-apply, the
+        #      installed module is rolled back and the core keeps its
+        #      original content.
         original_replace = os.replace
         def fail_on_core(src, dst):
             if Path(dst) == self.root / self.name:
@@ -164,6 +222,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.root / self.name).read_text(), self.original)
 
     def test_refresh_known_leftover_after_core_update(self):
+        # What: With a byte-identical previous module on record, a
+        #      core overwritten to original plus the old module counts
+        #      as "reapply": the new module is installed and the core
+        #      patched, in one step.
         self.run_action("apply")
         previous = self.project / "previous"
         shutil.copytree(self.module, previous)
@@ -177,6 +239,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.run_action("revert"), "reverted")
 
     def test_update_patched_core_without_repatching_or_intermediate_restart(self):
+        # What: A module refresh with an already patched core ("update")
+        #      runs no patch command at all, keeps the core file in
+        #      place (same inode), and stops services exactly once
+        #      around the module swap.
         self.run_action("apply")
         previous = self.project / "previous"
         shutil.copytree(self.module, previous)
@@ -197,6 +263,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.run_action("revert"), "reverted")
 
     def test_update_rejects_modified_installed_module(self):
+        # What: The update path accepts only a byte-identical
+        #      installed module; a local edit refuses the update and
+        #      leaves everything as it is.
         self.run_action("apply")
         previous = self.project / "previous"
         shutil.copytree(self.module, previous)
@@ -208,6 +277,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.root / self.name).read_text(), self.changed)
 
     def test_failed_update_restores_previous_module(self):
+        # What: If the module swap fails mid-update, the previously
+        #      installed module is restored and the core stays
+        #      patched.
         self.run_action("apply")
         previous = self.project / "previous"
         shutil.copytree(self.module, previous)
@@ -223,6 +295,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.root / self.name).read_text(), self.changed)
 
     def test_reject_modified_leftover_even_with_previous_checkout(self):
+        # What: A locally modified leftover module is never silently
+        #      replaced, even when a previous checkout is on record.
         self.run_action("apply")
         previous = self.project / "previous"
         shutil.copytree(self.module, previous)
@@ -234,6 +308,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.installed / "__init__.py").read_text(), "# local changes\n")
 
     def test_failed_refresh_restores_known_leftover(self):
+        # What: If the core patch fails during a refresh of a known
+        #      leftover, the old module stays in place and the core
+        #      keeps its original content.
         self.run_action("apply")
         previous = self.project / "previous"
         shutil.copytree(self.module, previous)
@@ -250,6 +327,11 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.root / self.name).read_text(), self.original)
 
     def prepare_core_repatch(self):
+        # What: Helper that simulates a new fork release with a
+        #      different core patch: it records the current patch as
+        #      the previous checkout (module, patch and pin), then
+        #      changes the core content and the patch to the new
+        #      release.
         self.run_action("apply")
         previous_project = self.project / "previous"
         previous = previous_project / "metadata_cleanup"
@@ -270,6 +352,10 @@ class InstallTest(unittest.TestCase):
         return previous
 
     def test_exact_previous_core_patch_upgrades_in_place(self):
+        # What: When the retained previous checkout matches exactly,
+        #      the old core patch is reversed and the new one applied
+        #      in one pass ("repatch"), so a changed fork patch lands
+        #      without a clean reinstall.
         previous = self.prepare_core_repatch()
         self.assertEqual(patch_state(self.root, self.pin, self.module, previous), "repatch")
         with patch("install.service_state", side_effect=["active", "inactive"]), \
@@ -283,6 +369,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.state(), "unpatched")
 
     def test_core_repatch_rejects_modified_previous_checkout(self):
+        # What: A modified installed module breaks the exact-match
+        #      condition, so the repatch is refused and the core
+        #      keeps the old patch.
         previous = self.prepare_core_repatch()
         (self.installed / "__init__.py").write_text("# local edit\n")
         self.assertNotEqual(patch_state(self.root, self.pin, self.module, previous), "repatch")
@@ -291,6 +380,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.root / self.name).read_text(), "after\n")
 
     def test_core_repatch_rejects_wrong_reverse_patch(self):
+        # What: An invalid previous patch file aborts the repatch; no
+        #      live file changes.
         previous = self.prepare_core_repatch()
         (previous.parent / "patches/autocaliweb/0.12.13/patch.diff").write_text("invalid")
         with self.assertRaises((ValueError, __import__("subprocess").CalledProcessError)):
@@ -299,6 +390,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.installed / "__init__.py").read_text(), "# module\n")
 
     def test_core_repatch_rolls_back_on_failed_replace(self):
+        # What: If the final core replacement fails during a
+        #      repatch, the installation is back in the old state
+        #      (still "repatch"), with the old core content and the
+        #      old module.
         previous = self.prepare_core_repatch()
         replace = os.replace
         def fail_core(src, dst):
