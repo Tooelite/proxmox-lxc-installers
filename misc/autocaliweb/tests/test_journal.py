@@ -1,4 +1,18 @@
-"""History housekeeping must not affect metadata, mappings or other users."""
+"""History housekeeping must not affect metadata, mappings or other users.
+
+What: Checks the history housekeeping of both tools: clearing completed
+      entries deletes exactly the entries of the current library and
+      actor, and the clear buttons on the pages reuse the shared
+      confirmation dialog.
+When: Runs with the local regression suite, after every change to the
+      journal modules, the templates or this suite.
+How:  Each test fills a temporary history directory with records and
+      rules, runs delete_all or reads the template script, and compares
+      what remains.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       runs without a live Calibre installation (the dialog test needs
+       Node.js and skips without it).
+"""
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,7 +24,10 @@ from metadata_tools.mass_assign_series.journal import AssignmentJournal
 
 
 class HistoryClearTest(unittest.TestCase):
+    # What: Suite for delete_all() in both journals.
+
     def setUp(self):
+        # How: A fresh temporary directory with both journals.
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -18,6 +35,8 @@ class HistoryClearTest(unittest.TestCase):
         self.assignment = AssignmentJournal(self.root)
 
     def record(self, journal, state="applied", actor="admin", library="lib", books=(1,), **plan):
+        # What: Small helper that writes one history record with
+        #      overridable state, actor, library and plan parts.
         record = {"id": str(uuid4()), "state": state, "actor": actor,
                   "created": "2026-01-01", "plan": {"library": library,
                   "books": {str(bid): {} for bid in books}, **plan}}
@@ -25,6 +44,9 @@ class HistoryClearTest(unittest.TestCase):
         return record
 
     def test_clear_completed_entries_beyond_display_limit(self):
+        # What: delete_all removes every completed entry, including the
+        #      ones beyond the 30-entry display limit, and reports the
+        #      removed count; a second call finds nothing left.
         for journal in (self.merge, self.assignment):
             with self.subTest(journal=journal.directory.name):
                 for i in range(35):
@@ -36,6 +58,10 @@ class HistoryClearTest(unittest.TestCase):
                 self.assertEqual(journal.list("lib", "admin", {1}, {1}), [])
 
     def test_clear_preserves_rules_other_history_and_inaccessible_records(self):
+        # What: Clearing touches only completed entries of the current
+        #      library and actor: in-flight records, other actors or
+        #      libraries, unaffected books, saved mappings and the
+        #      other tool's history stay untouched.
         for journal, other in ((self.merge, self.assignment), (self.assignment, self.merge)):
             with self.subTest(journal=journal.directory.name):
                 self.merge.write_rules("lib", "tags", [["A", "B"]])
@@ -64,7 +90,18 @@ class HistoryClearTest(unittest.TestCase):
 
 
 class HistoryDialogTest(unittest.TestCase):
+    # What: Suite for the clear buttons on the cleanup and assignment
+    #      pages; both must go through the shared confirmation dialog
+    #      with the "Undo will no longer be available" warning.
+
     def test_clear_buttons_reuse_existing_modal(self):
+        # What: The page scripts wire single-entry deletion and Clear
+        #      History to the shared dialog and submit only after the
+        #      admin confirms.
+        # How: The template's inline script is extracted, template
+        #      expressions are replaced with plain JSON strings, and a
+        #      small Node.js harness runs the script against fake
+        #      forms and records what the dialog receives.
         import json
         import re
         import shutil
