@@ -1,6 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Apply cleanup mappings to incoming AutoCaliWeb metadata."""
+"""Apply cleanup mappings to incoming AutoCaliWeb metadata.
 
+What: The ingest hook: applies saved mappings when ACW writes or
+      imports metadata, without ever breaking the import.
+When: Called at ACW's native edit and upload entry points.
+How:  Looks up folded names in the saved rules, keeps the spelling of
+      existing shared categories, skips protected tags and always
+      falls back to the original values on any problem.
+Where: metadata_tools/metadata_cleanup/acw.py; imported by the pinned
+       ACW patch via the stable import at metadata_tools/acw.py.
+"""
+
+# What: Tags used by ACW access filters, off-limits for rules.
 def protected_tags(config, ub):
     """Keep tags used by ACW access filters out of automatic cleanup."""
     names = config.list_allowed_tags() + config.list_denied_tags()
@@ -10,6 +21,7 @@ def protected_tags(config, ub):
     return frozenset(name.casefold() for name in names if name)
 
 
+# What: Incoming values with saved mappings applied.
 def map_incoming(field, values, existing=()):
     """Apply saved mappings at ACW's native edit/upload entry points.
 

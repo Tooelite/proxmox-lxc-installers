@@ -1,5 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Executed by the installed calibre-debug, not ACW's Python interpreter."""
+"""Executed by the installed calibre-debug, not ACW's Python interpreter.
+
+What: The native script: performs and undoes merges and batches with
+      Calibre's own API, never with direct SQL.
+When: Started by merge.py when an admin applies or undoes, and by
+      ACW when a book is imported.
+How:  Snapshots book values, checks identities, spellings and owners,
+      writes through Calibre's setters, records per-book results and
+      queues enforcement logs.
+Where: metadata_tools/metadata_cleanup/native.py.
+"""
 
 import json
 from pathlib import Path
@@ -22,6 +32,7 @@ FIELDS = {"tags": "tags", "authors": "authors", "series": "series",
           "publishers": "publisher"}
 
 
+# What: A book's current values plus data needed for undo.
 def _snapshot(cache, field, plan):
     """Read the real book values and keep the extra data needed for undo."""
     result = {}
@@ -39,10 +50,12 @@ def _snapshot(cache, field, plan):
     return result
 
 
+# What: Display spelling of one value.
 def _name(field, value):
     return value.replace("|", ",") if field == "authors" else value
 
 
+# What: Native rename of reviewed spellings, with case guard.
 def _rename_reviewed(cache, field, mapping, restriction):
     if restriction is None:
         cache.rename_items(field, mapping, change_index=False)
@@ -61,6 +74,7 @@ def _rename_reviewed(cache, field, mapping, restriction):
     cache.rename_items(field, mapping, change_index=False, restrict_to_book_ids=restriction)
 
 
+# What: Restores saved values, then verifies the result.
 def _restore(cache, field, plan, record):
     """Restore the saved book values with Calibre, then check the result."""
     before = record["before"]
@@ -86,6 +100,7 @@ def _restore(cache, field, plan, record):
         raise ValueError("Calibre did not restore the reviewed values")
 
 
+# What: One direct merge or its undo, via Calibre's API.
 def execute(cache, journal, record, action, version, remember=False, exclude=()):
     """Use Calibre's own category merge and field setters (no SQL writes)."""
     plan = record["plan"]
@@ -182,6 +197,7 @@ def execute(cache, journal, record, action, version, remember=False, exclude=())
     return affected
 
 
+# What: Groups of books that share one snapshot.
 def _components(plan, excluded=()):
     """Group changes that must share one before/after snapshot."""
     selected = set(plan["books"]) - set(excluded)
@@ -200,11 +216,13 @@ def _components(plan, excluded=()):
     return [(sorted(targets), sorted(owners)) for targets, owners in pending]
 
 
+# What: The plan slice for one component.
 def _part(plan, component):
     """Use only the books belonging to this group for its snapshots."""
     return dict(plan, books={k: plan["books"][k] for k in component["books"]})
 
 
+# What: Owner checks and rename calls for one component.
 def _apply_component(cache, field, plan, component):
     """Check category owners and prepare native rename calls; do not write yet."""
     selected = set(map(int, component["books"]))
@@ -285,6 +303,7 @@ def _apply_component(cache, field, plan, component):
     return work
 
 
+# What: Undo that spares later edits and shared spellings.
 def _prepare_undo(cache, field, plan, component):
     """Make sure undo will not overwrite later edits or shared spellings."""
     current = _snapshot(cache, field, plan)
@@ -325,6 +344,7 @@ def _prepare_undo(cache, field, plan, component):
     return restore
 
 
+# What: The reviewed batch, with a result per book.
 def _apply_saved_rules(cache, journal, record, field, version, exclude):
     """Apply the reviewed batch, recording each book's result."""
     plan = record["plan"]
@@ -413,6 +433,7 @@ def _apply_saved_rules(cache, journal, record, field, version, exclude):
     return affected
 
 
+# What: Undo of succeeded groups only.
 def _undo_saved_rules(cache, journal, record, field):
     """Undo successful groups without touching skipped or failed ones."""
     plan = record["plan"]
@@ -475,6 +496,7 @@ def _undo_saved_rules(cache, journal, record, field):
     return affected
 
 
+# What: One batch action, with the final status saved.
 def execute_saved_rules(cache, journal, record, action, version, exclude=(), remember=False):
     """Check the library, run the batch action and save its final status."""
     plan = record["plan"]
@@ -505,6 +527,7 @@ def execute_saved_rules(cache, journal, record, action, version, exclude=(), rem
     return affected
 
 
+# What: Saved mappings applied to one new book.
 def apply_ingest(cache, journal, book_id, protected):
     """Apply saved mappings to the new book after ACW fetched its metadata."""
     value_map = journal.read_rules(cache.library_id)
@@ -554,6 +577,7 @@ def apply_ingest(cache, journal, book_id, protected):
     return changed
 
 
+# What: Script entry: open the library, run, close.
 def main():
     from calibre.constants import numeric_version
     from calibre.db.backend import DB

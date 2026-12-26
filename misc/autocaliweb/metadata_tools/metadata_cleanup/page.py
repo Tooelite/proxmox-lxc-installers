@@ -1,5 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Validate admin form selections and prepare read-only page data."""
+"""Validate admin form selections and prepare read-only page data.
+
+What: The page layer: scan results, pagination and the checks on
+      whatever the admin selected in the form.
+When: Runs on every visit of the cleanup page and on every preview.
+How:  Validates ids and spellings against the current visible values
+      and refuses stale or unknown selections.
+Where: metadata_tools/metadata_cleanup/page.py; called by routes.py.
+"""
 
 from dataclasses import dataclass
 
@@ -7,6 +15,7 @@ from ..shared.values import field_name, positive_id, search_values
 from .analysis import Candidate, candidates, preview_merge
 
 
+# What: One scan page: groups, counts and search state.
 @dataclass(frozen=True)
 class Scan:
     field: str
@@ -24,6 +33,7 @@ class Scan:
 PAGE_SIZE = 50
 
 
+# What: The scan for one page: auto candidates or search.
 def scan(field, values, include_typos=False, page=1, mode="auto", query=""):
     values = tuple(values)
     field = field_name(field)
@@ -44,12 +54,14 @@ def scan(field, values, include_typos=False, page=1, mode="auto", query=""):
                 page, pages, len(groups), mode, query, match_count)
 
 
+# What: A preview built from submitted ids.
 def merge_preview(field, values, target, sources):
     """Only supplied existing, visible IDs can enter a preview."""
     return preview_merge(field_name(field), values, positive_id(target),
                          [positive_id(source) for source in sources])
 
 
+# What: One validated group with optional keep value.
 def group_selection(field, values, target, sources, keep=None):
     """Validate the selected IDs and optional edited spelling."""
     target = positive_id(target)
@@ -68,6 +80,7 @@ def group_selection(field, values, target, sources, keep=None):
     return target, sources
 
 
+# What: Validated groups from the current page only.
 def selected_groups(result, selections):
     """Accept only distinct candidate groups from the current scan page."""
     if not isinstance(selections, list) or not 2 <= len(selections) <= len(result.groups):
