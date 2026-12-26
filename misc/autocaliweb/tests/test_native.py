@@ -1,4 +1,18 @@
-"""Integration against the Calibre binary installed in the native LXC."""
+"""Integration against the Calibre binary installed in the native LXC.
+
+What: Runs the real Metadata Cleanup merge, undo and ingest cycle
+      against a real Calibre library, verified directly in the
+      library database.
+When: Runs only when calibre-debug is installed; otherwise the whole
+      suite is skipped (accepted permanent skip baseline).
+How:  The fixture script builds a real library with a few books; this
+      suite plans merges with the same code the admin page uses, runs
+      the native script through calibre-debug, and checks rows and
+      file bytes with SQLite after every step.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       with ACW_TEST_SOURCE set it tests the patched addon copy
+       instead of the checkout.
+"""
 import json
 import os
 from pathlib import Path
@@ -17,6 +31,12 @@ FIXTURE = Path(__file__).with_name("calibre_fixture.py").resolve()
 
 @unittest.skipUnless(DEBUG, "calibre-debug is not installed")
 class NativeIntegrationTest(unittest.TestCase):
+    # What: One long walk through the cleanup contract on a real
+    #      library: merge and undo in every field, case-only
+    #      duplicates, remembered rules on import, batch change sets,
+    #      exclusions, literal series brackets and protected legacy
+    #      values.
+
     def test_real_library_merge_and_undo(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -29,10 +49,14 @@ class NativeIntegrationTest(unittest.TestCase):
             logs.mkdir()
 
             def run(*args):
+                # What: Run one script through the real calibre-debug
+                #      binary and return its output.
                 return subprocess.run([DEBUG, *map(str, args)], check=True,
                                       text=True, stdout=subprocess.PIPE, env=env).stdout
 
             def populate(*rows):
+                # What: Create or update books in the real library
+                #      through the fixture script.
                 return run("-e", FIXTURE, "--", library, json.dumps(rows)).strip()
 
             books = []
@@ -53,13 +77,23 @@ class NativeIntegrationTest(unittest.TestCase):
             script = module / "metadata_cleanup/native.py"
 
             def query(sql, *args):
+                # What: Read-only lookups directly in the library
+                #      database, so the checks do not depend on the
+                #      tool's own code.
                 with sqlite3.connect(f"file:{library / 'metadata.db'}?mode=ro", uri=True) as db:
                     return db.execute(sql, args).fetchall()
 
             def native(action, record_id, *extra):
+                # What: Run the cleanup tool's native script for one
+                #      record, with extra arguments like exclusions or
+                #      "remember".
                 run("-e", script, "--", action, library, journal.directory, record_id, version, *extra)
 
             def propose_batch(field, column, rules):
+                # What: Plan and record a batch merge exactly like the
+                #      admin page does: read values from the database,
+                #      run the same planning code, attach the book
+                #      uuids, and propose the record.
                 from metadata_tools.shared.values import Value
                 from metadata_tools.metadata_cleanup.rules import plan_changes
 
@@ -74,11 +108,20 @@ class NativeIntegrationTest(unittest.TestCase):
                 return journal.propose(dict(plan, library=library_id, field=field, rules=rules), "admin")
 
             def book_file(book_id):
+                # What: The format file path of one book, to prove the
+                #      merge never touches the file bytes.
                 path, name, extension = query(
                     "SELECT books.path, data.name, data.format FROM books JOIN data ON books.id=data.book WHERE books.id=?",
                     book_id)[0]
                 return library / path / (name + "." + extension.lower())
 
+            # What: For every supported field, merge the two spelling
+            #      variants into the target and undo it again; the
+            #      database rows must match after each step, the
+            #      format file bytes must stay unchanged, and no
+            #      change-log event may appear for the merged book
+            #      (the merge path enforces only explicit metadata
+            #      updates, not file rewrites).
             for field, column in [("tags", "tag"), ("series", "series"),
                                   ("publishers", "publisher"), ("authors", "author")]:
                 with self.subTest(field=field):
@@ -200,6 +243,9 @@ class NativeIntegrationTest(unittest.TestCase):
             native("undo", batch["id"])
             self.assertEqual(query("SELECT book,name FROM tags JOIN books_tags_link ON tags.id=tag ORDER BY book,name"), before)
 
+            # What: A pure case rename of an existing value is planned
+            #      as reversible and survives an apply-undo roundtrip
+            #      without touching anything else.
             recase = [["Unrelated", "unrelated"]]
             journal.write_rules(record["plan"]["library"], "tags", recase)
             values = [Value(i, name, tuple(b for b, in query("SELECT book FROM books_tags_link WHERE tag=?", i)))
