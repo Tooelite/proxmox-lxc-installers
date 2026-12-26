@@ -1,4 +1,17 @@
-"""Approved value mappings and the ACW metadata change-log contract."""
+"""Approved value mappings and the ACW metadata change-log contract.
+
+What: Checks the saved mapping rules of Metadata Cleanup: how batch
+      selections become change plans, how new and existing targets and
+      collisions are validated, how rules are matched and merged, and
+      how the native ingest and metadata queue talk to Calibre.
+When: Runs with the local regression suite, after every change to the
+      rules module, the native module or this suite.
+How:  Each test builds values, rules or a mocked Calibre cache, runs
+      the function under test, and compares the plan, the mapping
+      result or the recorded cache calls.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       runs without a live Calibre installation.
+"""
 import json
 import os
 from pathlib import Path
@@ -15,7 +28,13 @@ from metadata_tools.shared.values import Value
 
 
 class RulesTest(unittest.TestCase):
+    # What: Suite for the mapping rules and the batch planning of the
+    #      cleanup workflow.
+
     def test_selected_batch_uses_exact_ids(self):
+        # What: A batch selection merges exactly the selected groups
+        #      and values; a value selected twice is fine, a book in
+        #      two different groups is rejected.
         values = [Value(1, "Sci Fi", (1,)), Value(2, "Sci-Fi", (2,)),
                   Value(3, "Crime Fiction", (1,)), Value(4, "Crime-Fiction", (4,)),
                   Value(5, "Sci  Fi", (5,))]
@@ -31,6 +50,10 @@ class RulesTest(unittest.TestCase):
                 plan_selected_changes("tags", values, selections)
 
     def test_custom_keep_new_existing_and_collision(self):
+        # What: A custom keep name may be new or an existing value,
+        #      but never a case variant of an existing one, empty or
+        #      dirty; two groups may not claim the same book or the
+        #      same target name.
         for field in ("tags", "authors", "series", "publishers"):
             values = [Value(1, "Old", (1,)), Value(2, "Older", (2,)), Value(3, "Canonical", (3,))]
             with self.subTest(field=field):
@@ -45,11 +68,15 @@ class RulesTest(unittest.TestCase):
                         plan_selected_changes(field, values, [selection])
                 with self.assertRaises(ValueError):
                     plan_selected_changes(field, values, [(1, [], "Canonical"), (3, [], "New")])
+        # Field-specific separators are rejected in keep names.
         for field, value in (("authors", "One & Two"), ("tags", "One, Two")):
             with self.assertRaises(ValueError):
                 plan_selected_changes(field, values, [(1, [], value)])
 
     def test_nextgen_matching_and_unrelated_values(self):
+        # What: map_values applies saved rules to case, accent and
+        #      whitespace variants, and leaves unrelated values alone;
+        #      protected values (third argument) are never rewritten.
         rules = [["Sci Fi", "Science Fiction"], ["Sci-Fi", "Science Fiction"]]
         self.assertEqual(map_values([" SCI  FI ", "sci-fi", "Montreal", "Montréal"], rules),
                          ["Science Fiction", "Montreal", "Montréal"])
@@ -58,6 +85,9 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(map_values(["élan", "ÉLAN"], [["élan", "Élan"]]), ["Élan"])
 
     def test_conflicts_and_replacement(self):
+        # What: Rules that would chain, collide or contradict each
+        #      other are rejected; saving a rule that replaces an old
+        #      one rewrites or chains the existing entries cleanly.
         for rules in [
             [["A", "B"], ["a", "C"]],
             [["A", "B"], ["C", "b"]],
@@ -76,6 +106,9 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(map_values(["A", "b", "book"], recased), ["BOOK"])
 
     def test_independent_rules_only_for_current_library(self):
+        # What: Saved mappings are stored per library and per field,
+        #      writing one field replaces only that field, and history
+        #      records are not touched by rule changes.
         with tempfile.TemporaryDirectory() as tmp:
             journal = Journal(tmp)
             record = journal.propose({"library": "lib"}, "admin")
@@ -92,6 +125,9 @@ class RulesTest(unittest.TestCase):
             self.assertEqual(journal.read(record["id"])["state"], "applied")
 
     def test_delete_history_keeps_other_records_and_mappings(self):
+        # What: Deleting one history record requires the right
+        #      library, actor and visibility, only deletable states,
+        #      and never touches other records or the saved mappings.
         with tempfile.TemporaryDirectory() as tmp:
             journal = Journal(tmp)
             plan = {"library": "lib", "books": {"1": {}}, "target_books": [2]}
@@ -123,6 +159,9 @@ class RulesTest(unittest.TestCase):
             self.assertEqual(journal.read_rules("lib"), {"tags": [["A", "B"]]})
 
     def test_native_ingest_only_updates_imported_book(self):
+        # What: The native ingest applies the saved mapping only to
+        #      the imported book, keeps its other values, and skips
+        #      when the book already matches the target spelling.
         cache = Mock(library_id="lib")
         cache.fields = {field: Mock(writer=Mock(adapter=lambda value: value)) for field in ("tags", "authors", "series", "publisher")}
         cache.field_ids_for.return_value = (1, 2)
@@ -141,6 +180,8 @@ class RulesTest(unittest.TestCase):
         cache.set_field.assert_not_called()
 
     def test_ingest_preserves_unrelated_legacy_whitespace(self):
+        # What: Whitespace variants of an unrelated value are left
+        #      exactly as they are; only mapped values are rewritten.
         cache = Mock(library_id="lib")
         cache.fields = {"tags": Mock(writer=Mock(adapter=lambda values: tuple(" ".join(v.split()) for v in values)))}
         names = {1: "Sci Fi", 2: "Other  Value", 3: "Science Fiction"}
@@ -156,6 +197,9 @@ class RulesTest(unittest.TestCase):
         cache.set_field.assert_not_called()
 
     def test_ingest_preserves_literal_series_name_and_index(self):
+        # What: A mapped series name keeps the book's series index:
+        #      positive indices move into the name suffix, other
+        #      indices are written to a separate series_index change.
         cache = Mock(library_id="lib")
         cache.fields = {field: Mock(writer=Mock(adapter=lambda value: value)) for field in ("tags", "authors", "series", "publisher")}
         cache.field_ids_for.return_value = (1,)
@@ -180,6 +224,9 @@ class RulesTest(unittest.TestCase):
         ])
 
     def test_enforcer_event_format_and_supported_formats(self):
+        # What: The metadata queue writes one change-log JSON per
+        #      book, only for books with enforceable formats (EPUB
+        #      or AZW3), in the exact layout ACW's enforcer expects.
         cache = Mock()
         cache.formats.side_effect = lambda bid: {42: ("EPUB", "PDF"), 43: ("PDF",), 44: ("AZW3",), 45: ()}[bid]
         cache.field_for.side_effect = lambda field, bid: "Book" if field == "title" else ("A Writer", "B Writer")
@@ -195,6 +242,9 @@ class RulesTest(unittest.TestCase):
                 self.assertEqual(json.loads(path.read_text()), {"title": "Book", "authors": "A Writer & B Writer"})
 
     def test_calibre_debug_exec_context(self):
+        # What: The native script runs under calibre-debug with
+        #      Calibre's own import context (__package__ and module
+        #      globals), and still opens and closes the cache.
         # Calibre's run_script() retains __package__='calibre' when
         # executing the script as __main__, unlike ordinary module imports.
         script = Path(__file__).resolve().parents[1] / "metadata_tools/metadata_cleanup/native.py"
