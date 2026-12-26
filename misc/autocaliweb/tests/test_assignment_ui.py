@@ -1,4 +1,16 @@
-"""Selection behavior of the actual assignment form script."""
+"""Selection behavior of the actual assignment form script.
+
+What: Checks the live JavaScript of the assignment page: the filters
+      keep their state, the submit button enables only for a valid
+      search, and group, book and all-selection stay in sync.
+When: Runs with the local regression suite, after every change to the
+      assignment template or to this suite; skips without Node.js.
+How:  The test extracts the inline script from the template, replaces
+      template expressions with plain strings, and runs it in Node.js
+      against fake form elements that record every change.
+Where: Part of the metadata tools test suite in misc/autocaliweb/tests;
+       runs without a live Calibre installation.
+"""
 from pathlib import Path
 import re
 import shutil
@@ -9,6 +21,9 @@ import unittest
 @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
 class AssignmentSelectionTest(unittest.TestCase):
     def test_group_and_book_selection_remain_synchronized(self):
+        # What: Enable the filters step by step and click through the
+        #      selection: the search button and field states, the
+        #      group/book checkboxes and the counter must always agree.
         template = (Path(__file__).resolve().parents[1] /
                     "metadata_tools/mass_assign_series/templates/mass_assign_series.html").read_text()
         script = re.search(r"<script>(.*?)</script>", template, re.S).group(1)
@@ -100,7 +115,12 @@ assert.ok(submits.every(button => button.disabled));
 
 
 class AssignmentTemplateTest(unittest.TestCase):
+    # What: Suite for the structure of the assignment template itself.
+
     def test_visible_flat_book_table_and_batch_actions(self):
+        # What: The results show a flat, visible book table (no
+        #      details fold) with per-book checkboxes and batch
+        #      preview buttons; the target field sits above the table.
         template = (Path(__file__).resolve().parents[1] /
                     "metadata_tools/mass_assign_series/templates/mass_assign_series.html").read_text()
         result = template.split('id="assign-results">', 1)[1].split("</form>", 1)[0]
@@ -115,6 +135,10 @@ class AssignmentTemplateTest(unittest.TestCase):
 
 
     def test_preview_and_results_are_mutually_exclusive(self):
+        # What: Preview and search results never render at the same
+        #      time; the preview carries the hidden fields to
+        #      re-submit the selection, and the results carry the
+        #      history branch.
         template = (Path(__file__).resolve().parents[1] /
                     "metadata_tools/mass_assign_series/templates/mass_assign_series.html").read_text()
         preview, results = template.split("{% if proposal %}", 1)[1].split("{% elif groups %}", 1)
@@ -129,6 +153,8 @@ class AssignmentTemplateTest(unittest.TestCase):
         self.assertIn("{% if history and not proposal %}", results)
 
     def test_reset_below_search_forms_in_both_admin_pages(self):
+        # What: Both admin pages (cleanup and assignment) have exactly
+        #      one reset link, directly below the search form.
         root = Path(__file__).resolve().parents[1] / "metadata_tools"
         for path, endpoint in (("metadata_cleanup/templates/metadata_cleanup.html", "metadata_cleanup.index"),
                                ("mass_assign_series/templates/mass_assign_series.html", "mass_assign_series.index")):
