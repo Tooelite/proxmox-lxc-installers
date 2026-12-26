@@ -1,5 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Read ACW's existing Calibre session; never open a database by path."""
+"""Read ACW's existing Calibre session; never open a database by path.
+
+What: Session helpers that read metadata through ACW's own database
+      layer, so content filters and visibility stay in force.
+When: Used whenever a tool needs the live metadata of the library.
+How:  Queries go through calibre_db.session and common_filters, never
+      through a separate database connection.
+Where: metadata_tools/shared; called by the tools' routes and tests.
+"""
 
 from .values import Value
 
@@ -12,6 +20,7 @@ _LINKS = {
 }
 
 
+# What: The visible values of one field, with their books.
 def read_visible_session(field, calibre_db, db, *, restrict=True):
     """Return only metadata linked to books visible under ACW content filters.
 
@@ -48,6 +57,7 @@ def read_visible_session(field, calibre_db, db, *, restrict=True):
             books)
 
 
+# What: Which book ids exist and which pass the content filters.
 def book_visibility(calibre_db, db):
     """Distinguish books filtered by ACW from books no longer in the library."""
     with calibre_db.session.no_autoflush:
@@ -58,6 +68,7 @@ def book_visibility(calibre_db, db):
     return existing, visible
 
 
+# What: The library UUID that binds records to one library.
 def library_id(session, db):
     """Use Calibre's library UUID so rules cannot leak across libraries."""
     identifier = session.query(db.Library_Id.uuid).scalar()

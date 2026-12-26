@@ -1,5 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shared admin route skeleton for the metadata tools."""
+"""Shared admin route skeleton for the metadata tools.
+
+What: The apply, undo and history endpoints that all three tools
+      share, plus the journal, actor and redirect helpers wired onto
+      each tool's routes module.
+When: Registered when a tool's blueprint is created at startup.
+How:  The tool keeps its own search and page logic; this skeleton
+      reads journal, actor and database helpers from the tool module
+      at call time so tests can replace them.
+Where: metadata_tools/shared; used by all three metadata tools.
+"""
 
 import json
 from pathlib import Path
@@ -15,6 +25,7 @@ from .calibre_runner import run_native
 from .values import positive_id
 
 
+# What: Registers the history delete and clear endpoints.
 def register_history_routes(module, blueprint, *, url_prefix, return_view):
     """Register the history endpoints shared by every metadata tool.
 
@@ -23,6 +34,7 @@ def register_history_routes(module, blueprint, *, url_prefix, return_view):
     redirect back to the tool's own page.
     """
 
+    # What: Forgets one completed record, books untouched.
     @blueprint.route(url_prefix + "/history/delete", methods=["POST"])
     @user_login_required
     @admin_required
@@ -43,6 +55,7 @@ def register_history_routes(module, blueprint, *, url_prefix, return_view):
             flash(_("History entry deleted."), "success")
         return return_view()
 
+    # What: Deletes all completed records of the journal.
     @blueprint.route(url_prefix + "/history/clear", methods=["POST"])
     @user_login_required
     @admin_required
@@ -61,6 +74,7 @@ def register_history_routes(module, blueprint, *, url_prefix, return_view):
         return return_view()
 
 
+# What: Wires the shared helpers and registers apply, undo and history.
 def register_tool_routes(module, blueprint, *, url_prefix, journal_class, native_script,
                          stderr_prefix, flash_messages, return_endpoint, return_fallback):
     """Register the reviewed change-set endpoints of a search-based tool.
@@ -74,14 +88,17 @@ def register_tool_routes(module, blueprint, *, url_prefix, journal_class, native
     the request is handled so the literals stay extractable for babel.
     """
 
+    # What: The tool's journal, stored next to ACW's settings.
     def _journal():
         from ... import cli_param
         return journal_class(Path(cli_param.settings_path).resolve().parent)
 
+    # What: The current admin's id, as a string.
     def _actor():
         from ...cw_login import current_user
         return str(current_user.id)
 
+    # What: Applies or undoes one record through the native script.
     def _run(action, record_id, exclude=()):
         from ... import config
 
@@ -115,6 +132,7 @@ def register_tool_routes(module, blueprint, *, url_prefix, journal_class, native
         if "metadata-cleanup: enforcement log" in result.stdout:
             flash(_("Could not queue all metadata changes for ACW enforcement."), "warning")
 
+    # What: Redirects back to the tool page with its filters.
     def _return():
         try:
             filters = module._args(request.args)
@@ -127,6 +145,7 @@ def register_tool_routes(module, blueprint, *, url_prefix, journal_class, native
     module._run = _run
     module._return = _return
 
+    # What: Applies a proposed record, with optional exclusions.
     @blueprint.route(url_prefix + "/apply", methods=["POST"])
     @user_login_required
     @admin_required
@@ -142,6 +161,7 @@ def register_tool_routes(module, blueprint, *, url_prefix, journal_class, native
             flash(flash_messages()["apply_success"], "success")
         return module._return()
 
+    # What: Undoes an applied record.
     @blueprint.route(url_prefix + "/undo", methods=["POST"])
     @user_login_required
     @admin_required

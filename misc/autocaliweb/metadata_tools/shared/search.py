@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Combinable search over visible books, shared by the metadata tools.
 
-Search semantics follow the established mass_assign_series addon:
-OR within each enabled search, AND between enabled filters, and no
-results at all until the admin enables at least one filter.
+What: The combined metadata and title search used by the two newer
+      tools, with validation, grouping and selection of results.
+When: Runs on every visit of the search forms of those tools.
+How:  Search semantics follow the established mass_assign_series
+      addon: OR within each enabled search, AND between enabled
+      filters, and no results at all until the admin enables at
+      least one filter.
+Where: metadata_tools/shared; used by mass assign series and guess
+       series numbers.
 """
 
 from dataclasses import dataclass
@@ -14,12 +20,14 @@ MODES = ("contains", "exact", "like")
 METADATA_MODES = (*MODES, "empty")
 
 
+# What: One result group: a value name and its books.
 @dataclass(frozen=True)
 class SearchGroup:
     name: str
     books: tuple[int, ...]
 
 
+# What: Rejects enabled searches with empty queries.
 def validate_search(mode, query, title_mode, title_query, *, metadata_enabled, title_enabled):
     """Validate only enabled search criteria."""
     if mode not in METADATA_MODES or title_mode not in MODES:
@@ -30,6 +38,7 @@ def validate_search(mode, query, title_mode, title_query, *, metadata_enabled, t
         raise ValueError("Enter book titles")
 
 
+# What: The grouped results for the enabled filters.
 def search(field, values, titles, mode, query, title_mode, title_query, *,
            metadata_enabled, title_enabled):
     """OR within each enabled search, AND between enabled filters."""
@@ -59,6 +68,7 @@ def search(field, values, titles, mode, query, title_mode, title_query, *,
     return tuple(groups)
 
 
+# What: Submitted ids, allowed only from current results.
 def selection(groups, submitted):
     """Reject IDs not in the current result; count overlapping books once."""
     selected = {positive_id(value) for value in submitted}

@@ -1,11 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Launch a native Calibre script using ACW's configured paths."""
+"""Launch a native Calibre script using ACW's configured paths.
+
+What: Runs the addon's native scripts with the calibre-debug binary
+      and the library paths that ACW itself uses.
+When: Called when an admin applies or undoes a change set.
+How:  Builds the command line, points Calibre at ACW's database and
+      library, and passes the installed Calibre release to the script.
+Where: metadata_tools/shared; used by the shared tool routes.
+"""
 
 import os
 from pathlib import Path
 import subprocess
 
 
+# What: One native Calibre run for an action on one record.
 def run_native(config, script, action, directory, record_id, *, library=None, env=None, extra=()):
     """Use the installed binary and split-library handling of ACW ingest."""
     binary = Path(config.config_binariesdir) / "calibre-debug"
