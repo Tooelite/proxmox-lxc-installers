@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Apply reviewed series assignments through the installed Calibre API."""
+"""Apply reviewed series assignments through the installed Calibre API.
+
+What: The native script that performs and undoes series assignments
+      inside Calibre, with a full preflight before any write.
+When: Started by the shared routes when an admin applies or undoes.
+How:  Runs under calibre-debug with ACW's library; checks identities
+      and spellings, writes series and index, records the outcome in
+      the journal and queues enforcement logs.
+Where: metadata_tools/mass_assign_series/native.py.
+"""
 
 import json
 from pathlib import Path
@@ -17,12 +26,14 @@ from .assignment import target_name
 from .journal import AssignmentJournal
 
 
+# What: A book's current series names and index, by uuid.
 def _current(cache, bid, uuid):
     if cache.field_for("uuid", bid) != uuid:
         raise ValueError("Book identity changed")
     return sorted(cache.get_item_name("series", i) for i in cache.field_ids_for("series", bid)), cache.field_for("series_index", bid)
 
 
+# What: One apply or undo, fully checked before any write.
 def execute(cache, journal, record, action, exclude=()):
     """Preflight every selected book before writing; never rename shared series."""
     plan = record["plan"]
@@ -113,6 +124,7 @@ def execute(cache, journal, record, action, exclude=()):
     return set(changed)
 
 
+# What: Script entry: open the library, run, close.
 def main():
     from calibre.constants import numeric_version
     from calibre.db.backend import DB

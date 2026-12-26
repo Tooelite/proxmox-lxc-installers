@@ -1,5 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Independent admin blueprint for reviewed series assignments."""
+"""Independent admin blueprint for reviewed series assignments.
+
+What: The web pages of the tool: search form, result rows, preview
+      and the shared apply, undo and history endpoints.
+When: Registered at startup; serves /admin/mass-assign-series.
+How:  Reads visible books through the shared session helpers, plans
+      with assignment.py and renders the tool's template.
+Where: metadata_tools/mass_assign_series/routes.py.
+"""
 
 from pathlib import Path
 import sys
@@ -20,8 +28,10 @@ from .assignment import book_rows, plan_assignment
 from .journal import AssignmentJournal
 
 mass_assign_series = Blueprint("mass_assign_series", __name__, template_folder="templates")
+# What: The tool's Flask blueprint with its own templates.
 
 
+# What: The form filters, validated and bundled.
 def _args(args):
     field = field_name(args.get("field", "authors"))
     metadata_filter, title_filter = args.get("metadata_filter", "0"), args.get("title_filter", "0")
@@ -35,6 +45,7 @@ def _args(args):
                 metadata_filter=metadata_filter, title_filter=title_filter)
 
 
+# What: Visible books, search groups and the review rows.
 def _read(args):
     session = calibre_db.session
     with session.no_autoflush:
@@ -55,6 +66,7 @@ def _read(args):
     return groups, titles, sorted({v.name for v in series}, key=str.casefold), rows
 
 
+# What: Builds the plan from the selection and proposes it.
 def _plan(groups, args):
     selected = selection(groups, args.getlist("books"))
     session = calibre_db.session
@@ -74,6 +86,7 @@ def _plan(groups, args):
     return _journal().propose(plan, _actor())
 
 
+# What: The actor's visible history records.
 def _history():
     journal = _journal()
     if not journal.directory.is_dir():
@@ -82,6 +95,7 @@ def _history():
     return journal.list(library_id(calibre_db.session, db), _actor(), existing, visible)
 
 
+# What: The main page: form, rows and history.
 @mass_assign_series.route("/admin/mass-assign-series", methods=["GET", "POST"])
 @user_login_required
 @admin_required
@@ -89,6 +103,7 @@ def index():
     return _page()
 
 
+# What: Same page, with a plan preview on top.
 @mass_assign_series.route("/admin/mass-assign-series/preview", methods=["POST"])
 @user_login_required
 @admin_required
@@ -96,6 +111,7 @@ def preview():
     return _page(create_preview=True)
 
 
+# What: Renders the page; 400 when the preview fails.
 def _page(create_preview=False):
     args = request.form if request.method == "POST" else request.args
     try:
@@ -122,6 +138,7 @@ def _page(create_preview=False):
     return response
 
 
+# What: The operation texts, translated at request time.
 def _flash_messages():
     """Operation flash texts, translated when the request is handled."""
     return {
@@ -132,6 +149,7 @@ def _flash_messages():
     }
 
 
+# What: Wires apply, undo and history onto this blueprint.
 register_tool_routes(sys.modules[__name__], mass_assign_series,
                      url_prefix="/admin/mass-assign-series",
                      journal_class=AssignmentJournal,
