@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Independent admin blueprint for reviewed series number guesses.
 
-Flow follows the established mass_assign_series addon: a combinable
-GET search with no results until a filter is enabled, then an explicit
-book selection, then a previewed change set over exactly that selection.
+What: The web pages of the tool: combinable search, guess rows with
+      confidence and notes, preview, and the shared apply, undo and
+      history endpoints.
+When: Registered at startup; serves /admin/guess-series-numbers.
+How:  Flow follows the established mass_assign_series addon: a
+      combinable GET search with no results until a filter is enabled,
+      then an explicit book selection, then a previewed change set
+      over exactly that selection.
+Where: metadata_tools/guess_series_numbers/routes.py.
 """
 
 from pathlib import Path
@@ -26,9 +32,11 @@ from .journal import GuessJournal
 from .planning import format_index, plan_guess, rule_choice, visible_books
 
 guess_series_numbers = Blueprint("guess_series_numbers", __name__, template_folder="templates")
+# What: The tool's Flask blueprint with its own templates.
 guess_series_numbers.add_app_template_filter(format_index, "series_index")
 
 
+# What: The form filters and rule, validated and bundled.
 def _args(args):
     rule = rule_choice(args.get("rule", "trailing_number"))
     field = field_name(args.get("field", "authors"))
@@ -43,6 +51,7 @@ def _args(args):
                 title_query=title_query, metadata_filter=metadata_filter, title_filter=title_filter)
 
 
+# What: One row per matched book with its guess outcome.
 def _rows(books, authors, result):
     """One row per matched book with its guess outcome for review."""
     names = {book.id: [] for book in books}
@@ -81,6 +90,7 @@ def _rows(books, authors, result):
     return tuple(rows)
 
 
+# What: Visible books, the rule run and the review rows.
 def _read(filters):
     """Visible books matching the enabled filters; guessing itself stays pure."""
     session = calibre_db.session
@@ -107,6 +117,7 @@ def _read(filters):
     return groups, titles, result, _rows(books, authors, result)
 
 
+# What: A change set from exactly the selected proposals.
 def _plan(result, selected, rule):
     """Preview a change set from exactly the selected proposals."""
     chosen = tuple(proposal for proposal in result.proposals if proposal.book_id in selected)
@@ -126,6 +137,7 @@ def _plan(result, selected, rule):
     return _journal().propose(plan, _actor())
 
 
+# What: The actor's visible history records.
 def _history():
     journal = _journal()
     if not journal.directory.is_dir():
@@ -134,6 +146,7 @@ def _history():
     return journal.list(library_id(calibre_db.session, db), _actor(), existing, visible)
 
 
+# What: The main page: search, rows and history.
 @guess_series_numbers.route("/admin/guess-series-numbers", methods=["GET", "POST"])
 @user_login_required
 @admin_required
@@ -141,6 +154,7 @@ def index():
     return _page()
 
 
+# What: Same page, with a plan preview on top.
 @guess_series_numbers.route("/admin/guess-series-numbers/preview", methods=["POST"])
 @user_login_required
 @admin_required
@@ -148,6 +162,7 @@ def preview():
     return _page(create_preview=True)
 
 
+# What: Renders the page; 400 when filters or preview fail.
 def _page(create_preview=False):
     args = request.form if request.method == "POST" else request.args
     try:
@@ -177,6 +192,7 @@ def _page(create_preview=False):
     return response
 
 
+# What: The operation texts, translated at request time.
 def _flash_messages():
     """Operation flash texts, translated when the request is handled."""
     return {
@@ -187,6 +203,7 @@ def _flash_messages():
     }
 
 
+# What: Wires apply, undo and history onto this blueprint.
 register_tool_routes(sys.modules[__name__], guess_series_numbers,
                      url_prefix="/admin/guess-series-numbers",
                      journal_class=GuessJournal,

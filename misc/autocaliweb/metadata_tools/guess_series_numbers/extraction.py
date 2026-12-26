@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pure title analysis that proposes series numbers for reviewed correction."""
+"""Pure title analysis that proposes series numbers for reviewed correction.
+
+What: The guessing engine: extract numbers from titles, group them
+      into a numbering scheme and sort books into proposals, reviews
+      and already-correct cases.
+When: Runs on every search of the tool's page.
+How:  Pure functions on plain Book data; no database or Calibre
+      access, so the logic stays testable.
+Where: metadata_tools/guess_series_numbers/extraction.py.
+"""
 
 import re
 import unicodedata
@@ -13,6 +22,7 @@ MAJORITY_RATIO = 0.6
 MIN_SCHEMA_MATCHES = 2
 
 
+# What: One registered extraction rule with label and priority.
 @dataclass(frozen=True)
 class Rule:
     """One selectable extraction rule from the registry."""
@@ -22,6 +32,7 @@ class Rule:
     base_confidence: str
 
 
+# What: Library facts for one guess.
 @dataclass(frozen=True)
 class Book:
     """Library facts for one guess; the Calibre API stays the only writer."""
@@ -31,6 +42,7 @@ class Book:
     series_index: float
 
 
+# What: What one rule extracted from one title.
 @dataclass(frozen=True)
 class Match:
     """What one rule extracted from one title."""
@@ -40,6 +52,7 @@ class Match:
     padding: int
 
 
+# What: One proposed index change for review.
 @dataclass(frozen=True)
 class Proposal:
     """One reviewed change set entry; both indexes are Calibre floats."""
@@ -52,6 +65,7 @@ class Proposal:
     notes: tuple[str, ...]
 
 
+# What: A book the pipeline refuses to guess unattended.
 @dataclass(frozen=True)
 class Review:
     """A book the pipeline refuses to guess without a human decision."""
@@ -60,6 +74,7 @@ class Review:
     reason: str
 
 
+# What: A book whose stored index already matches.
 @dataclass(frozen=True)
 class Correct:
     """The guess already equals the stored index; nothing to change."""
@@ -68,6 +83,7 @@ class Correct:
     index: float
 
 
+# What: Everything one rule run produced.
 @dataclass(frozen=True)
 class GuessResult:
     """Everything one rule run produced for the preview."""
@@ -77,11 +93,13 @@ class GuessResult:
     without_series: tuple[int, ...]
 
 
+# What: Unicode-normalized title, trimmed.
 def normalize_title(title):
     """Normalize Unicode and surrounding spaces before any rule runs."""
     return unicodedata.normalize("NFC", str(title)).strip()
 
 
+# What: One digit group as value and leading-zero padding.
 def parse_band(raw):
     """Parse one trailing digit group as decimal; leading zeros are padding.
 
@@ -103,6 +121,7 @@ def parse_band(raw):
 SEPARATOR = re.compile(r"^(?P<prefix>.+?)[_\-# ]{1,3}(?P<digits>\d+)$")
 
 
+# What: The trailing_number rule match for one title.
 def trailing_number(title):
     """Rule: the title ends in a decimal number behind a short separator."""
     if not isinstance(title, str):
@@ -128,11 +147,13 @@ NOTE_WIDTH = "number width differs"
 NOTE_STORED_DIFFER = "stored indexes differ within the series"
 
 
+# What: Ordered rule ids for the form dropdown.
 def rule_ids():
     """Ordered ids of every registered rule, for the form dropdown."""
     return tuple(rule.id for rule in sorted(RULES, key=lambda r: r.priority))
 
 
+# What: The registry entry for one rule id.
 def get_rule(rule_id):
     """Return the registry entry for one rule id."""
     for rule in RULES:
@@ -141,11 +162,13 @@ def get_rule(rule_id):
     raise ValueError(f"unknown rule: {rule_id}")
 
 
+# What: The most common stored index in the scheme.
 def _dominant(indexes):
     """Return the most common stored index among the scheme books."""
     return Counter(indexes).most_common(1)[0][0]
 
 
+# What: Every reason the scheme is less than ideal.
 def _scheme_notes(scheme, off_scheme):
     """Collect every reason the scheme itself is less than ideal."""
     notes = []
@@ -162,6 +185,7 @@ def _scheme_notes(scheme, off_scheme):
     return tuple(notes)
 
 
+# What: One rule over all books, sorted for the preview.
 def guess(books, rule_id="trailing_number"):
     """Run one rule over all books and sort the outcome for the preview."""
     rule = get_rule(rule_id)

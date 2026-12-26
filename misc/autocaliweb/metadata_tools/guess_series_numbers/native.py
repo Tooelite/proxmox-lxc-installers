@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Apply reviewed series number guesses through the installed Calibre API."""
+"""Apply reviewed series number guesses through the installed Calibre API.
+
+What: The native script that applies and undoes guessed series
+      numbers inside Calibre, fully checked before any write.
+When: Started by the shared routes when an admin applies or undoes.
+How:  Runs under calibre-debug with ACW's library; checks identities,
+      series names and stored indexes, writes only series_index,
+      records the outcome and queues enforcement logs.
+Where: metadata_tools/guess_series_numbers/native.py.
+"""
 
 import json
 from pathlib import Path
@@ -16,6 +25,7 @@ from ..shared.native import queue_metadata
 from .journal import GuessJournal
 
 
+# What: A book's series name and stored index, by uuid.
 def _current(cache, bid, uuid):
     """Identity, exactly one series, and the stored index; numbers only."""
     if cache.field_for("uuid", bid) != uuid:
@@ -26,6 +36,7 @@ def _current(cache, bid, uuid):
     return names[0], cache.field_for("series_index", bid)
 
 
+# What: One apply or undo, fully checked before any write.
 def execute(cache, journal, record, action, exclude=()):
     """Preflight every guessed index before writing; series names never change."""
     plan = record["plan"]
@@ -92,6 +103,7 @@ def execute(cache, journal, record, action, exclude=()):
     return set(changed)
 
 
+# What: Script entry: open the library, run, close.
 def main():
     from calibre.constants import numeric_version
     from calibre.db.backend import DB
