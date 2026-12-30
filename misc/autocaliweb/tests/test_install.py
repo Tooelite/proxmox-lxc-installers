@@ -33,6 +33,8 @@ def sha(value):
 
 
 class DetectorTest(unittest.TestCase):
+    # Mirror both v0.12.13 call forms so the test exercises the replacement
+    # against SQLite without importing the full AutoCaliWeb application.
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -63,6 +65,8 @@ con.close()
         self.assertEqual((result["unicode_names"], result["split"]), (1, 0))
         stat = self.script.stat()
         self.assertEqual(stat.st_mode & 0o777, 0o750)
+        # An identical file could still have been replaced on every update.
+        # The inode check detects that unnecessary rewrite.
         configure_detector(self.root)
         self.assertEqual(stat.st_ino, self.script.stat().st_ino)
 

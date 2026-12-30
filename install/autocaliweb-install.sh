@@ -73,6 +73,9 @@ if ! installer="$(_cs_curl_retry "${COMMUNITY_SCRIPTS_URL%/}/misc/autocaliweb/in
   msg_error "Could not load the AutoCaliWeb metadata installer"
   exit 1
 fi
+# Use the same detector fix as update. At this point the service account,
+# .env and app.db do not exist yet, so the script resolves ACW_CONFIG_DIR
+# when the detector runs.
 bash -c "$installer" autocaliweb apply --offline || exit 1
 setup_uv $INSTALL_DIR
 

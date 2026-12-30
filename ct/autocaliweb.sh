@@ -67,6 +67,9 @@ function update_script() {
     exit 1
   fi
   bash -c "$installer" autocaliweb apply || exit 1
+  # The CT script and addon archive are fetched separately. An older archive
+  # can report success without correcting the detector. Check for the native
+  # lookup before reporting success. configure_detector() checks both calls.
   if ! grep -Fq 'os.environ.get("ACW_CONFIG_DIR", "/etc/autocaliweb")' /opt/autocaliweb/scripts/cover_enforcer.py; then
     msg_error "Native detector fix missing from the downloaded archive. Retry update."
     exit 1

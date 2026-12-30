@@ -252,9 +252,15 @@ def configure_detector(root):
     if script.parent.is_symlink() or script.is_symlink() or not script.is_file():
         raise ValueError(f"Expected a regular detector script at {script}")
     source = script.read_bytes()
+    # Upstream reads split-library and Unicode filename settings from
+    # /config/app.db even when the native service exports ACW_CONFIG_DIR.
+    # Only app.db moves with that setting. The library's metadata.db keeps
+    # its own path whether the library is local or mounted via SSHFS.
     old = b'sqlite3.connect("/config/app.db", timeout=60)'
     new = (b'sqlite3.connect(os.path.join(os.environ.get("ACW_CONFIG_DIR", '
            b'"/etc/autocaliweb"), "app.db"), timeout=60)')
+    # Accept a completed migration on repeat updates. For an unpatched
+    # script require both known call forms before replacing either one.
     if source.count(new) == 2 and old not in source:
         return
     if (source.count(old) != 2 or new in source or
@@ -262,7 +268,9 @@ def configure_detector(root):
         raise ValueError(f"Unexpected database lookups in {script}; refusing replacement")
     updated = source.replace(old, new)
     compile(updated, str(script), "exec")
-    # The running wrapper launches a new interpreter for every log entry.
+    # Stage under the installation root for an atomic replacement. The
+    # wrapper starts a new interpreter for each queued log, so the next
+    # job picks up the complete script without a detector restart.
     with tempfile.TemporaryDirectory(dir=root, prefix=".acw-detector-") as tmp:
         staged = Path(tmp) / script.name
         staged.write_bytes(updated)
@@ -297,6 +305,9 @@ def main():
             result = manage_services(args.root, args.action, pin, args.service, previous_module=previous)
         else:
             parser.error("Specify --service UNIT or stop ACW and confirm with --offline")
+        # Native compatibility is independent of the addon state. Run even
+        # on "unchanged" and keep the fix when reverting the optional tools.
+        # Recheck the upstream lookups before extending this release gate.
         if args.action == "apply" and pin["supported_release"] == "v0.12.13":
             configure_detector(args.root)
     except (OSError, ValueError, SyntaxError, subprocess.CalledProcessError) as error:
