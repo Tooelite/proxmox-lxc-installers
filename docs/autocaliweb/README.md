@@ -45,6 +45,8 @@ Check the fork URL and Core commit above before running `update`. To restore the
 
 Run `update` inside the container. The standard Community Scripts advisory and fork checks apply. The updater keeps ACW at v0.12.13 and checks the metadata tools on every run. Other ACW versions are rejected. No separate addon download command is needed.
 
+The metadata detector opens `/config/app.db` directly. Its systemd unit maps `/etc/autocaliweb` to `/config` inside the service. Existing installations receive this mapping on `update` through `80-acw-config.conf` after a mount check. The migration restarts an active detector once and leaves a stopped detector stopped. Pending metadata changes can run as soon as the detector starts. To review them first, stop `metadata-change-detector.service` before updating, inspect `/opt/autocaliweb/metadata_change_logs/`, then start the service when ready.
+
 The patcher checks the release, file hashes and installed module before changing ACW. It accepts a previous patch only when the retained checkout matches exactly. It stops and restores active services only when changes are needed. Saved mappings and histories stay in the ACW configuration directory.
 
 ## Status and removal
