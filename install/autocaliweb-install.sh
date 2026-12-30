@@ -323,8 +323,6 @@ User=${SERVICE_USER}
 Group=${SERVICE_GROUP}
 WorkingDirectory=${INSTALL_DIR}
 EnvironmentFile=${INSTALL_DIR}/.env
-# cover_enforcer.py opens /config/app.db directly in v0.12.13.
-BindPaths=${CONFIG_DIR}:/config
 ExecStart=/bin/bash ${SCRIPTS_DIR}/metadata_change_detector_wrapper.sh
 Restart=always
 StandardOutput=journal

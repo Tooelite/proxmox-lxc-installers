@@ -24,12 +24,62 @@ from unittest.mock import patch
 import os
 import shutil
 
-from install import manage, manage_services, patch_state, require_lxc, service_state
+from install import configure_detector, manage, manage_services, patch_state, require_lxc, service_state
 
 
 def sha(value):
     # What: Small helper so pin hashes match the real lock format.
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+class DetectorTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.script = self.root / "scripts/cover_enforcer.py"
+        self.script.parent.mkdir()
+        self.script.write_text("""import os, sqlite3
+with sqlite3.connect("/config/app.db", timeout=60) as con:
+    unicode_names = con.execute("SELECT config_unicode_filename FROM settings").fetchone()[0]
+con.close()
+con = sqlite3.connect("/config/app.db", timeout=60)
+split = con.execute("SELECT config_calibre_split FROM settings").fetchone()[0]
+con.close()
+""")
+
+    def test_native_config_and_repeat_apply(self):
+        import runpy
+        import sqlite3
+        config = self.root / "native config"
+        config.mkdir()
+        db = sqlite3.connect(config / "app.db")
+        db.execute("CREATE TABLE settings AS SELECT 1 config_unicode_filename, 0 config_calibre_split")
+        db.close()
+        self.script.chmod(0o750)
+        configure_detector(self.root)
+        with patch.dict(os.environ, ACW_CONFIG_DIR=str(config)):
+            result = runpy.run_path(str(self.script))
+        self.assertEqual((result["unicode_names"], result["split"]), (1, 0))
+        stat = self.script.stat()
+        self.assertEqual(stat.st_mode & 0o777, 0o750)
+        configure_detector(self.root)
+        self.assertEqual(stat.st_ino, self.script.stat().st_ino)
+
+    def test_reject_partial_or_linked_script(self):
+        original = self.script.read_text()
+        self.script.write_text(original.replace("/config/", "/custom/", 1))
+        before = self.script.read_bytes()
+        with self.assertRaises(ValueError):
+            configure_detector(self.root)
+        self.assertEqual(before, self.script.read_bytes())
+        target = self.root / "other.py"
+        target.write_text(original)
+        self.script.unlink()
+        self.script.symlink_to(target)
+        with self.assertRaises(ValueError):
+            configure_detector(self.root)
+        self.assertEqual(target.read_text(), original)
 
 
 class InstallTest(unittest.TestCase):

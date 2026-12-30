@@ -49,40 +49,6 @@ autocaliweb_check_fork() {
 
 autocaliweb_check_fork || exit 1
 
-# v0.12.13 reads /config/app.db directly in cover_enforcer.py, even with
-# ACW_CONFIG_DIR set. Give only the detector the native directory (including
-# SQLite sidecars), without replacing its unit or local SSHFS dependencies.
-autocaliweb_detector_config() {
-  local unit=metadata-change-detector.service config=/etc/autocaliweb
-  local dropin="/etc/systemd/system/$unit.d/80-acw-config.conf"
-  local bind="BindPaths=$config:/config" definition
-  if [[ "$(systemctl show --property=LoadState --value "$unit")" == not-found ]]; then
-    return 0
-  fi
-  definition="$(systemctl cat "$unit")" || return 1
-  if grep -Fxq "$bind" <<<"$definition"; then
-    return 0
-  fi
-  if [[ -e "$dropin" || -L "$dropin" ]]; then
-    msg_error "Unexpected detector configuration at $dropin. Refusing to overwrite it."
-    return 1
-  fi
-  # Test the mount in this LXC before changing the running service.
-  if ! systemd-run --quiet --wait --pipe --collect -p User=acw -p "$bind" \
-    /bin/sh -c 'test -r /config/app.db && test -s /config/app.db && test /config/app.db -ef "$1"' sh "$config/app.db"; then
-    msg_error "Cannot expose $config/app.db to the metadata detector in this LXC."
-    return 1
-  fi
-  mkdir -p "${dropin%/*}" || return 1
-  (set -C; printf '[Service]\n%s\n' "$bind" >"$dropin") || return 1
-  if ! systemctl daemon-reload || ! systemctl try-restart "$unit"; then
-    rm -f -- "$dropin"
-    systemctl daemon-reload
-    msg_error "Detector migration failed. Check $unit and retry update."
-    return 1
-  fi
-}
-
 function update_script() {
   header_info
   check_container_storage
@@ -101,7 +67,10 @@ function update_script() {
     exit 1
   fi
   bash -c "$installer" autocaliweb apply || exit 1
-  autocaliweb_detector_config || exit 1
+  if ! grep -Fq 'os.environ.get("ACW_CONFIG_DIR", "/etc/autocaliweb")' /opt/autocaliweb/scripts/cover_enforcer.py; then
+    msg_error "Native detector fix missing from the downloaded archive. Retry update."
+    exit 1
+  fi
   msg_ok "AutoCaliWeb $ACW_RELEASE and metadata tools are up to date"
   exit 0
 }

@@ -246,6 +246,32 @@ def manage_services(root, action, pin, units, module=MODULE, project=PROJECT, pr
     return result
 
 
+def configure_detector(root):
+    """Adapt the two native v0.12.13 lookups independently of the optional addon."""
+    script = root / "scripts/cover_enforcer.py"
+    if script.parent.is_symlink() or script.is_symlink() or not script.is_file():
+        raise ValueError(f"Expected a regular detector script at {script}")
+    source = script.read_bytes()
+    old = b'sqlite3.connect("/config/app.db", timeout=60)'
+    new = (b'sqlite3.connect(os.path.join(os.environ.get("ACW_CONFIG_DIR", '
+           b'"/etc/autocaliweb"), "app.db"), timeout=60)')
+    if source.count(new) == 2 and old not in source:
+        return
+    if (source.count(old) != 2 or new in source or
+            b"with " + old + b" as con:" not in source or b"con = " + old not in source):
+        raise ValueError(f"Unexpected database lookups in {script}; refusing replacement")
+    updated = source.replace(old, new)
+    compile(updated, str(script), "exec")
+    # The running wrapper launches a new interpreter for every log entry.
+    with tempfile.TemporaryDirectory(dir=root, prefix=".acw-detector-") as tmp:
+        staged = Path(tmp) / script.name
+        staged.write_bytes(updated)
+        shutil.copymode(script, staged)
+        copy_owner(staged, script)
+        os.replace(staged, script)
+    print("Metadata detector: configured native app.db lookups.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("status", "apply", "revert"))
@@ -271,7 +297,9 @@ def main():
             result = manage_services(args.root, args.action, pin, args.service, previous_module=previous)
         else:
             parser.error("Specify --service UNIT or stop ACW and confirm with --offline")
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        if args.action == "apply" and pin["supported_release"] == "v0.12.13":
+            configure_detector(args.root)
+    except (OSError, ValueError, SyntaxError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Operation failed: {error}. Run status before retrying.\n")
     print(f"Metadata Cleanup: {result}.")
     return 0
